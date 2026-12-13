@@ -1,6 +1,16 @@
-import type { Modality, Psychologist, AvailableSlot } from '../../types';
+import type { AvailableSlot, Modality, Psychologist } from '../../types';
+import { slotDay, weekdayOf } from '../../utils/datetime';
+import { mapModality } from './common';
 
-/** Shape retornado pelo Prisma/Nest em GET /psychologists */
+interface ApiSlot {
+  id: string;
+  date: string;
+  time: string;
+  modality: string;
+  isBooked?: boolean;
+}
+
+/** Perfil devolvido por GET /psychologists (itens) e GET /psychologists/:id. */
 export interface ApiPsychologistProfile {
   id: string;
   tenantId: string;
@@ -10,77 +20,63 @@ export interface ApiPsychologistProfile {
   approach: string | null;
   bio: string | null;
   user: { id: string; name: string; email: string };
-  availabilities?: Array<{
-    id: string;
-    date: string;
-    time: string;
-    modality: string;
-    isBooked?: boolean;
-  }>;
+  availabilities?: ApiSlot[];
+  nextSlot?: ApiSlot | null;
 }
 
-const DEFAULT_AVATAR =
-  'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200&h=200&fit=crop&crop=faces';
-
-function mapModality(raw?: string | null): Modality {
-  const v = (raw ?? 'ONLINE').toUpperCase();
-  if (v === 'PRESENCIAL') return 'presencial';
-  if (v === 'HIBRIDO' || v === 'HÍBRIDO') return 'hibrido';
-  return 'online';
+/** Envelope paginado de GET /psychologists (etapa 2, RF-006). */
+export interface ApiPage<T> {
+  items: T[];
+  page: number;
+  pageSize: number;
+  total: number;
 }
 
-function inferModalityFromSlots(
-  slots: ApiPsychologistProfile['availabilities']
-): Modality {
+function inferModalityFromSlots(slots: ApiSlot[] | undefined): Modality {
   if (!slots?.length) return 'online';
   const kinds = new Set(slots.map((s) => mapModality(s.modality)));
   if (kinds.size > 1) return 'hibrido';
   return kinds.values().next().value ?? 'online';
 }
 
-function mapSlots(
-  slots: ApiPsychologistProfile['availabilities']
-): AvailableSlot[] {
+function mapSlots(slots: ApiSlot[] | undefined): AvailableSlot[] {
   if (!slots?.length) return [];
   return slots
     .filter((s) => !s.isBooked)
     .map((s) => {
-      const date = new Date(s.date);
-      const weekday = date
-        .toLocaleDateString('pt-BR', { weekday: 'short' })
-        .replace('.', '');
-      const isoDate = date.toISOString().slice(0, 10);
-      return {
-        id: s.id,
-        weekday,
-        date: isoDate,
-        time: s.time,
-      };
+      // A data do horário é meia-noite UTC do dia local: o dia da semana sai
+      // da parte UTC (antes usava o fuso do navegador e mostrava o dia anterior).
+      const date = slotDay(s.date);
+      return { id: s.id, weekday: weekdayOf(date), date, time: s.time };
     });
 }
 
+/**
+ * API → modelo das telas.
+ *
+ * Valor da sessão, avaliação e localização ainda não existem no backend
+ * (perfil profissional completo, etapa 3). Em vez de inventar números, o mapper
+ * usa 0 / texto neutro e as telas mostram "Valor a combinar" e "Novo na plataforma".
+ */
 export function mapApiPsychologist(profile: ApiPsychologistProfile): Psychologist {
-  const availableSlots = mapSlots(profile.availabilities);
   return {
     id: profile.id,
     name: profile.user.name,
     crp: profile.crp,
-    approach: profile.approach ?? 'Abordagem integrativa',
-    specialty: profile.specialty ?? 'Clínica',
-    rating: 4.8,
+    approach: profile.approach ?? 'Abordagem não informada',
+    specialty: profile.specialty ?? 'Psicologia clínica',
+    rating: 0,
     reviews: 0,
     modality: inferModalityFromSlots(profile.availabilities),
-    location: 'Atendimento on-line e presencial',
-    priceMin: 120,
-    priceMax: 180,
+    location: 'Local a confirmar',
+    priceMin: 0,
+    priceMax: 0,
     description: profile.bio ?? profile.approach ?? 'Perfil profissional.',
-    availableSlots,
-    avatar: DEFAULT_AVATAR,
+    availableSlots: mapSlots(profile.availabilities),
+    avatar: '',
   };
 }
 
-export function mapApiPsychologists(
-  list: ApiPsychologistProfile[]
-): Psychologist[] {
+export function mapApiPsychologists(list: ApiPsychologistProfile[]): Psychologist[] {
   return list.map(mapApiPsychologist);
 }

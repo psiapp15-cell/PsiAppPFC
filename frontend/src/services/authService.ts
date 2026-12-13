@@ -1,5 +1,5 @@
-import { USE_MOCKS } from '../config/runtime';
-import { apiRequest, tenantStorage, tokenStorage } from './apiClient';
+import { TENANT_ID, USE_MOCKS } from '../config/runtime';
+import { apiRequest, clearSession, saveSession } from './apiClient';
 import { delay } from './http';
 import { currentPatient, currentPsychologist } from '../mocks/data';
 import type {
@@ -41,9 +41,25 @@ export async function login(input: LoginRequest): Promise<LoginResponse> {
     body: input,
     auth: false,
   });
-  tokenStorage.set(res.accessToken);
-  tenantStorage.set(res.user.tenantId);
+  // Guarda os dois tokens: o refresh permite renovar a sessão ao receber 401.
+  saveSession({
+    accessToken: res.accessToken,
+    refreshToken: res.refreshToken,
+    tenantId: res.user.tenantId,
+  });
   return res;
+}
+
+/** Remove campos vazios: a API recusa campos não declarados e valida os opcionais. */
+function compact(input: RegisterRequest): RegisterRequest {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input)) {
+    if (typeof v === 'string' ? v.trim() !== '' : v !== undefined) {
+      // A senha vai exatamente como digitada.
+      out[k] = typeof v === 'string' && k !== 'password' ? v.trim() : v;
+    }
+  }
+  return out as unknown as RegisterRequest;
 }
 
 export async function register(input: RegisterRequest): Promise<AuthUser> {
@@ -52,7 +68,7 @@ export async function register(input: RegisterRequest): Promise<AuthUser> {
   }
   return apiRequest<AuthUser>('/auth/register', {
     method: 'POST',
-    body: input,
+    body: compact({ ...input, tenantId: input.tenantId ?? TENANT_ID }),
     auth: false,
   });
 }
@@ -65,5 +81,5 @@ export async function me(): Promise<AuthUser> {
 }
 
 export function logout(): void {
-  tokenStorage.clear();
+  clearSession();
 }

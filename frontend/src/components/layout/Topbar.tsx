@@ -10,7 +10,6 @@ import {
   UnstyledButton,
 } from '@mantine/core';
 import {
-  IconBell,
   IconBrandMantine,
   IconChevronDown,
   IconLogout,
@@ -20,11 +19,13 @@ import {
 import { useAuthStore } from '../../stores/authStore';
 import { palette } from '../../theme';
 import classes from './Topbar.module.css';
+import { NotificationBell } from './NotificationBell';
 
 const patientNav = [
   { label: 'Início', to: '/patient/dashboard' },
   { label: 'Minhas consultas', to: '/patient/appointments' },
   { label: 'Encontrar psicólogos', to: '/patient/search' },
+  { label: 'Mensagens', to: '/patient/messages' },
 ];
 
 const psychologistNav = [
@@ -76,11 +77,9 @@ export function Topbar() {
           radius="xl"
           w={240}
           className={classes.search}
-          visibleFrom="md"
+          visibleFrom="xl"
         />
-        <ActionIcon variant="subtle" radius="xl" size={42} color="gray">
-          <IconBell size={20} />
-        </ActionIcon>
+        {user && <NotificationBell audience={user.role} />}
         <ActionIcon variant="subtle" radius="xl" size={42} color="gray">
           <IconSettings size={20} />
         </ActionIcon>

@@ -27,3 +27,47 @@
 ## Segurança
 
 - bcrypt, prontuário 501, filtros de busca sem critérios sensíveis.
+
+## Retomada (30/11/2026)
+
+Registro das decisões tomadas na etapa 1. Contexto em [`retomada-diagnostico-e-plano.md`](retomada-diagnostico-e-plano.md).
+
+| Decisão | Motivo |
+|---------|--------|
+| Documentação v2.0 tratada como especificação alvo; o código é a referência do que existe. | O PDF declara a v1.0.0 concluída, mas o código está no estágio do 7º período. |
+| Manter Zod, `jsonwebtoken`, `bcryptjs`, `fetch` e IDs `cuid`. | Funcionam e têm testes; trocar seria retrabalho sem ganho. A doc deve ser ajustada (seção 5 do diagnóstico). |
+| Horário guarda histórico de consultas; unicidade só para consultas ativas via **índice único parcial** em SQL. | Atende RNE-003/RNF-005 sem remodelar a disponibilidade agora. O Prisma 5 não representa índice parcial: ao gerar migration nova, remover `DROP INDEX "Appointment_active_*"` se aparecer. |
+| `isBooked` = horário reservado por consulta ativa (vale já na solicitação PENDENTE). | Doc (RNE-003): o horário fica reservado enquanto a solicitação está pendente. |
+| Hora do horário interpretada em America/Sao_Paulo com offset fixo -03:00; datas persistidas em UTC. | Sem horário de verão desde 2019; doc 18.2 pede UTC no banco e exibição em São Paulo. |
+| Paciente e psicólogo sempre resolvidos a partir do token; ids no corpo são ignorados ou conferidos. | Fim dos IDOR. `patientId` continua aceito (e ignorado) no corpo para não quebrar clientes antigos. |
+| Transição de status inválida → 422; conflito → 409; recurso de outro usuário → 404. | Seção 22.3 da doc. |
+| Tokens com claim `typ` (`access`/`refresh`); `JWT_REFRESH_SECRET` opcional. | Refresh de 7 dias funcionava como access token. |
+| Validação de ambiente recusa, em produção, segredo de exemplo ou curto, CORS `*` e bcrypt < 10. | RNF-003 e RNF-013. |
+| `PrismaService` passa a expor o singleton (um único cliente). | Antes havia dois clientes; a migração completa para DI fica na etapa 3. |
+| Todos os testes do back usam Prisma mockado (`tests/setup.ts`). | Testes rápidos e sem banco; integração real em `npm run test:neon`. |
+| Erros mantêm `error` com a mensagem e ganham `statusCode`, `message`, `timestamp`. | O front lê `error`; o formato completo da doc fica para a etapa 2. |
+
+## Retomada, etapa 2 (13/12/2026)
+
+Registro das decisões da integração front ↔ API. Contexto em [`proximos-passos.md`](proximos-passos.md).
+
+| Decisão | Motivo |
+|---------|--------|
+| Front guarda o refresh token no `localStorage` e renova sozinho ao receber 401 (uma renovação compartilhada; se falhar, encerra a sessão). | Pedido da etapa 2 e RF-002. O cookie httpOnly com rotação e hash (tabela de sessões) continua como próximo passo: exige tabela nova, `cookie-parser`, CORS com credenciais e logout no servidor. |
+| `GET /scheduling/me` resolve o perfil do psicólogo pelo token. | O front conhece o id do usuário, não o do perfil. |
+| Cadastro sem `tenantId` usa o tenant público (`PUBLIC_TENANT_SLUG`, padrão `demo`). | O front não tem como saber o id do tenant. Provisório até a remodelagem PÚBLICO/AUTÔNOMO/CLÍNICA (etapa 3). `VITE_TENANT_ID` continua opcional. |
+| Formato único de erro da doc 22.3: `error` passa a ser o nome do status HTTP e o texto fica em `message`; entram `code` e `requestId`. | Doc 22.3. O front lê `message` (com reserva em `error` para não quebrar com API antiga). |
+| `GET /psychologists` devolve envelope `{ items, page, pageSize, total }` e recusa parâmetros fora da lista (400 `FILTRO_NAO_PERMITIDO`). | RF-006 e RF-010. A lista exata é conferida por teste para não ser ampliada sem revisão. |
+| Filtros de modalidade, dia, data e período são aplicados em memória sobre os horários livres (até 60 dias). | O dia da semana depende do fuso e o volume do MVP é pequeno. Com a disponibilidade semanal (etapa 3) o filtro pode ir para SQL. |
+| Localização e faixa de valor somem da busca em modo API; o mapper não inventa preço, nota nem local ("Valor a combinar", "Novo na plataforma"). | Esses dados só existem com o perfil profissional completo (etapa 3); antes o mapper mostrava valores fixos falsos. |
+| Status EXPIRADA, REAGENDADA e NAO_COMPARECEU e a coluna `originAppointmentId` (migration `20261213120000`). Um pedido de reagendamento pendente por consulta (índice único parcial). | Doc 17.5, RNE-014, RNE-016 e RNE-018. |
+| Reagendamento só com o mesmo psicólogo; cancelar a consulta original cancela o pedido pendente dela. | A doc não prevê trocar de profissional no reagendamento; manter um pedido "órfão" confundiria a agenda. |
+| Após REALIZADA/NAO_COMPARECEU o horário (já passado) continua `isBooked = true`. | Liberar um horário passado do dia de hoje faria ele reaparecer como livre. |
+| Expiração (RNE-014) com `setInterval` de 5 min iniciado no `main.ts` (não roda nos testes). | Evita adicionar `@nestjs/schedule` antes da etapa 4 (RF-025); a função `expireOverdue` já é a que o `@Cron` vai chamar. |
+| Mensagens: rotas novas `sent`, `contacts` e `:id/read`; envio notifica o destinatário (`NEW_MESSAGE`). Conversas (`/conversations`) ficam para a etapa 4. | RF-011/RF-013 com o menor desvio do que já existe. |
+| Formulário de cadastro com `@mantine/form` e validação por função (mesmas regras do Zod do backend). | Plano da retomada. Evita adicionar Zod e resolver no front só para um formulário. |
+| `queryClient` único (`src/queryClient.ts`), limpo no logout e na expiração da sessão. | Sem isso, o próximo usuário via por instantes dados em cache do anterior. |
+| Modo demonstração sempre visível (aviso no login/cadastro, selo fixo, log no console). | A equipe testou achando que estava na API; o `.env` não tinha sido lido. |
+| Login: seletor de perfil só no modo demonstração; nele, e-mail demo decide o perfil. Com a API o perfil vem da conta. | O seletor não tinha efeito com a API e, no modo demonstração, contradizia o e-mail digitado. |
+| Clique na notificação abre a tela relacionada (`utils/notificationTarget.ts`) e marca como lida. | RF-013: a notificação é o atalho para agir (ex.: nova solicitação → Solicitações). |
+

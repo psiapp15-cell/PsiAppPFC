@@ -1,19 +1,31 @@
-import { Body, Controller, Get, HttpCode, Post, UsePipes } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import type { AuthenticatedRequest } from '../../common/types/authenticated-request';
+import { requireTenant } from '../../common/http/request-context';
+import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
+import { Roles } from '../../common/decorators/roles.decorator';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-import { createTenant, listTenants } from './service';
-import { createTenantSchema } from './schemas';
+import { createTenant, getTenant } from './service';
+import { createTenantSchema, type CreateTenantInput } from './schemas';
 
+/**
+ * Provisório até RF-023 (clínicas e convites): rotas restritas ao administrador.
+ * Antes eram públicas: qualquer pessoa listava todos os tenants e criava novos.
+ */
 @Controller('tenants')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('ADMIN')
 export class TenantsController {
+  /** Retorna apenas o tenant do administrador (lista com um item, formato mantido). */
   @Get()
-  list() {
-    return listTenants();
+  async list(@Req() req: AuthenticatedRequest) {
+    const tenant = await getTenant(requireTenant(req));
+    return tenant ? [tenant] : [];
   }
 
   @Post()
   @HttpCode(201)
-  @UsePipes(new ZodValidationPipe(createTenantSchema))
-  create(@Body() body: unknown) {
-    return createTenant(body as Parameters<typeof createTenant>[0]);
+  create(@Body(new ZodValidationPipe(createTenantSchema)) body: CreateTenantInput) {
+    return createTenant(body);
   }
 }

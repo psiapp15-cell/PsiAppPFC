@@ -23,17 +23,18 @@ Regra central: toda consulta nasce **PENDENTE** até o psicólogo aceitar (**CON
 
 Diagrama: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/decisões.md`](docs/decisões.md).
 
-## Status do projeto (fase atual)
+## Status do projeto (retomada, etapa 2 — 13/12/2026)
 
 | Área | Situação |
 |------|----------|
-| UI paciente + psicólogo | Completa (demo acadêmica) |
-| Modo **mock** (`VITE_USE_MOCKS=true`) | Recomendado para apresentação sem rede |
-| Modo **API real** | Login, busca de psicólogos e perfil integrados ao Neon |
-| Backend NestJS + Prisma | Rotas, JWT, RBAC, migrations versionadas |
-| Neon | Configurado — `prisma migrate` + seed demo |
-| Outros módulos no front | Parcial (consultas, mensagens — mappers pendentes) |
+| UI paciente + psicólogo | Completa; funciona em modo mock e com a API real |
+| Modo **mock** (`VITE_USE_MOCKS=true`) | Demonstração sem rede |
+| Modo **API real** | Cadastro, login com renovação automática, busca paginada com filtros no servidor, solicitação, aceite/recusa, cancelamento, reagendamento, desfecho, disponibilidade, notificações (sino) e mensagens |
+| Backend NestJS + Prisma | JWT tipado, RBAC com verificação de dono, ciclo de consulta completo (8 status), formato único de erro |
+| Neon | Configurado. **Aplicar a migration `20261213120000`** (`npx prisma migrate deploy`) |
 | Prontuário | Bloqueado na API (501) |
+
+Diagnóstico, divergências com a documentação v2.0 e plano por etapas: [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) · andamento: [`docs/proximos-passos.md`](docs/proximos-passos.md).
 
 ## Como rodar (apresentação)
 
@@ -45,7 +46,7 @@ npm install
 npm run dev
 ```
 
-Abra http://localhost:5173 — login com qualquer e-mail; o seletor define paciente ou psicólogo.
+Abra http://localhost:5173. Aparece o aviso "Modo demonstração". Use `camila.souza@email.com` (paciente) ou `ana.costa@email.com` (psicóloga); com outro e-mail, o seletor define o perfil.
 
 ### 2. Com API + Neon (integração real)
 
@@ -57,8 +58,8 @@ npm install
 copy .env.example .env
 # Preencha DATABASE_URL (pooler) e DIRECT_URL (host direto) — Neon Console
 npm run prisma:generate
-npm run prisma:migrate
-npm run prisma:seed
+npx prisma migrate deploy  # aplica as migrations pendentes (inclui 20261213120000)
+npm run prisma:seed        # horários sempre no futuro
 npm run dev
 ```
 
@@ -79,17 +80,18 @@ npm run dev
 | Perfil | E-mail |
 |--------|--------|
 | Paciente | `camila.souza@email.com` |
-| Psicólogo | `ana.costa@email.com` |
+| Psicóloga | `ana.costa@email.com` |
+| Psicólogo | `bruno.lima@email.com` |
 
-Rotas-chave para a banca: `/patient/search` · `/patient/psychologist/:id` · `/psychologist/requests`.
+Rotas-chave para a banca: `/register` · `/patient/search` · `/patient/psychologist/:id` · `/patient/appointments` · `/patient/messages` · `/psychologist/requests` · `/psychologist/schedule` · `/psychologist/availability`.
 
 ### Testes automatizados
 
 ```bash
 npm install          # raiz — dependências dos scripts de teste
-npm run test:all     # 51 testes (23 front + 28 back)
+npm run test:all     # 261 testes (95 front + 166 back), sem banco
 
-cd backend && npm run test:neon   # integração HTTP + Neon (backend rodando)
+cd backend && npm run test:neon   # 42 verificações HTTP com banco real (backend rodando)
 ```
 
 ## Variáveis de ambiente
@@ -105,4 +107,7 @@ Ver `frontend/.env.example` e `backend/.env.example`. **Nunca** commite `.env` c
 | [`docs/escopo-do-projeto.md`](docs/escopo-do-projeto.md) | Escopo e regras |
 | [`docs/api_contratos.md`](docs/api_contratos.md) | Contratos REST |
 | [`docs/entrega-sumário.md`](docs/entrega-sumário.md) | Resumo da entrega |
-| [`docs/proximos-passos.md`](docs/proximos-passos.md) | Evolução (8º período) |
+| [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) | Diagnóstico da retomada e plano por etapas |
+| [`docs/proximos-passos.md`](docs/proximos-passos.md) | Andamento das etapas |
+| [`docs/testes-de-automacao.md`](docs/testes-de-automacao.md) | Suíte automatizada |
+| [`docs/etapa2-como-testar.md`](docs/etapa2-como-testar.md) | Passo a passo para validar a etapa 2 (Windows) |

@@ -25,6 +25,7 @@ const patientItems: Item[] = [
   { label: 'Início', icon: IconHome, to: '/patient/dashboard' },
   { label: 'Minhas consultas', icon: IconCalendarEvent, to: '/patient/appointments' },
   { label: 'Encontrar psicólogos', icon: IconSearch, to: '/patient/search' },
+  { label: 'Mensagens', icon: IconMessageCircle, to: '/patient/messages' },
 ];
 
 const psychologistItems: Item[] = [

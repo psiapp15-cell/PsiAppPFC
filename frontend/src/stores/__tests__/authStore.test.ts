@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { useAuthStore } from '../authStore';
 
 describe('authStore (login simulado por papel)', () => {
@@ -33,5 +33,40 @@ describe('authStore (login simulado por papel)', () => {
     expect(role).toBe('patient');
     expect(useAuthStore.getState().isAuthenticated).toBe(true);
     expect(useAuthStore.getState().user?.email).toBe('camila.souza@email.com');
+  });
+});
+
+describe('authStore (etapa 2)', () => {
+  beforeEach(() => {
+    useAuthStore.getState().logout();
+    localStorage.clear();
+  });
+
+  it('signUp no modo demonstração entra com o perfil cadastrado', async () => {
+    const role = await useAuthStore.getState().signUp({
+      name: 'Dra. Nova',
+      email: 'nova@ex.com',
+      password: 'senha1234',
+      role: 'PSYCHOLOGIST',
+      crp: '06/123456',
+    });
+    expect(role).toBe('psychologist');
+    expect(useAuthStore.getState().isAuthenticated).toBe(true);
+  });
+
+  it('sessão que não pode ser renovada desloga o usuário', async () => {
+    const { apiRequest, saveSession } = await import('../../services/apiClient');
+    useAuthStore.getState().login('patient');
+    saveSession({ accessToken: 'velho', refreshToken: 'vencido' });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(JSON.stringify({ message: 'expirado' }), { status: 401 }))
+    );
+
+    await expect(apiRequest('/appointments/me')).rejects.toMatchObject({ code: 'SESSAO_EXPIRADA' });
+
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    expect(useAuthStore.getState().user).toBeNull();
+    vi.unstubAllGlobals();
   });
 });

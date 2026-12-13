@@ -14,31 +14,61 @@ import { IconLock, IconMail } from '@tabler/icons-react';
 import { AuthShell } from './AuthShell';
 import { useAuthStore } from '../stores/authStore';
 import { USE_MOCKS } from '../config/runtime';
+import { currentPatient, currentPsychologist } from '../mocks/data';
+import { DemoModeAlert } from '../components/common/DemoModeNotice';
+import { errorMessage } from '../services/http';
 import type { UserRole } from '../types';
 
 const home = (role: UserRole) =>
   role === 'patient' ? '/patient/dashboard' : '/psychologist/dashboard';
+
+const DEMO_EMAIL: Record<UserRole, string> = {
+  patient: currentPatient.email,
+  psychologist: currentPsychologist.email,
+};
+
+/**
+ * Modo demonstração: e-mail de um usuário demo decide o perfil (camila → paciente,
+ * ana → psicóloga). Outro e-mail qualquer usa o perfil escolhido no seletor.
+ * Antes o seletor sempre vencia: "camila" + "Sou Psicólogo" entrava como a Dra. Ana.
+ */
+export function mockRoleFor(email: string, selected: UserRole): UserRole {
+  const normalized = email.trim().toLowerCase();
+  if (normalized === DEMO_EMAIL.patient) return 'patient';
+  if (normalized === DEMO_EMAIL.psychologist) return 'psychologist';
+  return selected;
+}
 
 export function Login() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const signIn = useAuthStore((s) => s.signIn);
   const [role, setRole] = useState<UserRole>('patient');
-  const [email, setEmail] = useState('camila.souza@email.com');
-  const [password, setPassword] = useState('123456');
+  // Só o modo demonstração vem preenchido; com a API cada um digita a própria conta.
+  const [email, setEmail] = useState(USE_MOCKS ? DEMO_EMAIL.patient : '');
+  const [password, setPassword] = useState(USE_MOCKS ? '123456' : '');
   const [loading, setLoading] = useState(false);
+
+  function changeRole(next: UserRole) {
+    setRole(next);
+    // Mantém e-mail e perfil coerentes no modo demonstração.
+    if (Object.values(DEMO_EMAIL).includes(email.trim().toLowerCase()) || !email) {
+      setEmail(DEMO_EMAIL[next]);
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // Modo mock (padrão): login simulado por papel — sem rede.
+    // Modo demonstração: login simulado, sem rede.
     if (USE_MOCKS) {
-      login(role);
-      navigate(home(role));
+      const mockRole = mockRoleFor(email, role);
+      login(mockRole);
+      navigate(home(mockRole));
       return;
     }
 
-    // Modo real: autentica na API e navega pelo papel retornado.
+    // Modo API: o perfil (paciente ou psicólogo) vem da conta, não de um seletor.
     setLoading(true);
     try {
       const realRole = await signIn(email, password);
@@ -47,7 +77,7 @@ export function Login() {
       notifications.show({
         color: 'red',
         title: 'Não foi possível entrar',
-        message: err instanceof Error ? err.message : 'Verifique suas credenciais.',
+        message: errorMessage(err, 'Verifique suas credenciais.'),
       });
     } finally {
       setLoading(false);
@@ -58,17 +88,20 @@ export function Login() {
     <AuthShell title="Entrar" subtitle="Acesse sua conta para continuar.">
       <form onSubmit={handleSubmit}>
         <Stack gap="md">
-          <SegmentedControl
-            fullWidth
-            radius="xl"
-            color="psiGreen"
-            value={role}
-            onChange={(v) => setRole(v as UserRole)}
-            data={[
-              { label: 'Sou Paciente', value: 'patient' },
-              { label: 'Sou Psicólogo', value: 'psychologist' },
-            ]}
-          />
+          <DemoModeAlert />
+          {USE_MOCKS && (
+            <SegmentedControl
+              fullWidth
+              radius="xl"
+              color="psiGreen"
+              value={role}
+              onChange={(v) => changeRole(v as UserRole)}
+              data={[
+                { label: 'Sou Paciente', value: 'patient' },
+                { label: 'Sou Psicólogo', value: 'psychologist' },
+              ]}
+            />
+          )}
           <TextInput
             label="E-mail"
             placeholder="seu@email.com"
@@ -88,6 +121,11 @@ export function Login() {
           <Button type="submit" color="psiGreen" radius="xl" size="md" fullWidth loading={loading}>
             Entrar
           </Button>
+          {!USE_MOCKS && (
+            <Text fz={12} c="var(--psi-text-2)" ta="center">
+              Paciente ou psicólogo: o perfil vem da sua conta.
+            </Text>
+          )}
           <Group justify="center" gap={6}>
             <Text fz={13} c="var(--psi-text-2)">
               Não tem conta?

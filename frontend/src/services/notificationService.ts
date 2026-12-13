@@ -2,6 +2,7 @@ import type { InternalNotification, NotificationKind, UserRole } from '../types'
 import { delay } from './http';
 import { USE_MOCKS } from '../config/runtime';
 import { apiRequest } from './apiClient';
+import { mapApiNotification, type ApiNotification } from './mappers/notificationMapper';
 
 let nextId = 100;
 
@@ -29,7 +30,11 @@ const db: InternalNotification[] = [
 export async function listNotifications(
   audience: UserRole
 ): Promise<InternalNotification[]> {
-  if (!USE_MOCKS) return apiRequest<InternalNotification[]>('/notifications/me');
+  if (!USE_MOCKS) {
+    // A API já filtra pelo usuário do token; `audience` só preenche o modelo do front.
+    const rows = await apiRequest<ApiNotification[]>('/notifications/me');
+    return rows.map((n) => mapApiNotification(n, audience));
+  }
   const items = db
     .filter((n) => n.audience === audience)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -62,4 +67,15 @@ export async function markAllRead(audience: UserRole): Promise<void> {
     if (n.audience === audience) n.read = true;
   });
   return delay(undefined, 200);
+}
+
+/** Marca uma notificação como lida (clique na notificação). */
+export async function markRead(id: string): Promise<void> {
+  if (!USE_MOCKS) {
+    await apiRequest<{ id: string; read: boolean }>(`/notifications/${id}/read`, { method: 'PATCH' });
+    return;
+  }
+  const n = db.find((item) => item.id === id);
+  if (n) n.read = true;
+  return delay(undefined, 150);
 }

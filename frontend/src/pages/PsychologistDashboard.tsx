@@ -25,19 +25,52 @@ import {
   useNotifications,
   usePsychologistAppointments,
 } from '../hooks/usePsychologistConsole';
-import { linkedPatients } from '../mocks/data';
-import type { PatientAppointment } from '../types';
+import { linkedPatients as mockLinkedPatients } from '../mocks/data';
+import type { LinkedPatient, PatientAppointment } from '../types';
 import { palette } from '../theme';
-import { modalityLabel, shortDate, statusMeta } from '../utils/display';
+import { initialOf, modalityLabel, shortDate, statusMeta } from '../utils/display';
+import { USE_MOCKS } from '../config/runtime';
+import { useOpenNotification } from '../hooks/useOpenNotification';
+
+/**
+ * Pacientes vinculados em modo API: quem já teve consulta confirmada (o vínculo
+ * nasce no aceite, RNE-019). Sessões = consultas REALIZADA.
+ */
+function linkedFromAppointments(list: PatientAppointment[]): LinkedPatient[] {
+  const byPatient = new Map<string, LinkedPatient>();
+  const bonded = list.filter((a) =>
+    ['CONFIRMADA', 'REALIZADA', 'NAO_COMPARECEU', 'REAGENDADA'].includes(a.status)
+  );
+  for (const a of bonded) {
+    const key = a.patientId ?? a.patientName;
+    const current = byPatient.get(key) ?? {
+      id: key,
+      name: a.patientName,
+      avatar: '',
+      focus: a.specialty,
+      since: a.date,
+      sessions: 0,
+    };
+    if (a.date < current.since) current.since = a.date;
+    if (a.status === 'REALIZADA') current.sessions += 1;
+    byPatient.set(key, current);
+  }
+  return [...byPatient.values()].sort((x, y) => x.name.localeCompare(y.name, 'pt-BR'));
+}
 
 export function PsychologistDashboard() {
   const navigate = useNavigate();
   const { data: appts, isPending } = usePsychologistAppointments();
   const { data: notifs } = useNotifications('psychologist');
+  const openNotification = useOpenNotification('psychologist');
 
   const pending = appts?.filter((a) => a.status === 'PENDENTE') ?? [];
   const confirmed = appts?.filter((a) => a.status === 'CONFIRMADA') ?? [];
-  const upcoming = [...confirmed].sort((a, b) =>
+  const linkedPatients = USE_MOCKS ? mockLinkedPatients : linkedFromAppointments(appts ?? []);
+  // Em modo API, só o que ainda vai acontecer (o modo demonstração não tem horário real).
+  const upcoming = confirmed
+    .filter((a) => !a.scheduledAt || new Date(a.scheduledAt).getTime() > Date.now())
+    .sort((a, b) =>
     a.date === b.date ? a.time.localeCompare(b.time) : a.date.localeCompare(b.date)
   );
   const unread = notifs?.filter((n) => !n.read).length ?? 0;
@@ -141,7 +174,16 @@ export function PsychologistDashboard() {
           ) : (
             <Stack gap="sm">
               {notifs.slice(0, 4).map((n) => (
-                <Group key={n.id} gap={12} wrap="nowrap" align="flex-start">
+                <Group
+                  key={n.id}
+                  gap={12}
+                  wrap="nowrap"
+                  align="flex-start"
+                  role="button"
+                  aria-label={n.title}
+                  style={{ cursor: 'pointer' }}
+                  onClick={() => openNotification(n)}
+                >
                   <ThemeIcon
                     variant="light"
                     color={n.read ? 'gray' : 'psiGreen'}
@@ -175,10 +217,15 @@ export function PsychologistDashboard() {
             {linkedPatients.length} ativos
           </Badge>
         </Group>
+        {linkedPatients.length === 0 && (
+          <EmptyHint text="Os pacientes aparecem aqui depois que você aceitar a primeira consulta." />
+        )}
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
           {linkedPatients.map((p) => (
             <Group key={p.id} gap={12} wrap="nowrap" className="psi-card" p="md">
-              <Avatar src={p.avatar} radius="xl" size={48} />
+              <Avatar src={p.avatar || null} radius="xl" size={48} color="grape">
+                {initialOf(p.name)}
+              </Avatar>
               <Box style={{ flex: 1 }}>
                 <Text fw={700} fz={14}>
                   {p.name}
@@ -200,7 +247,9 @@ function UpcomingRow({ a }: { a: PatientAppointment }) {
   return (
     <Group justify="space-between" wrap="nowrap" className="psi-card" p="sm">
       <Group gap={12} wrap="nowrap">
-        <Avatar src={a.patientAvatar} radius="xl" size={40} />
+        <Avatar src={a.patientAvatar || null} radius="xl" size={40} color="psiGreen">
+          {initialOf(a.patientName)}
+        </Avatar>
         <Box>
           <Text fw={600} fz={14}>
             {a.patientName}

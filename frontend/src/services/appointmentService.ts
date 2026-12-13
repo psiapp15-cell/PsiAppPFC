@@ -4,10 +4,17 @@ import { ApiError, delay } from './http';
 import { pushNotification } from './notificationService';
 import { USE_MOCKS } from '../config/runtime';
 import { apiRequest } from './apiClient';
+import { shortDate } from '../utils/display';
+import {
+  mapApiAppointment,
+  mapApiAppointments,
+  type ApiAppointment,
+} from './mappers/appointmentMapper';
 
 let nextId = 100;
 
-// FIXME: tudo aqui some quando recarrega — trocar por API quando integrar
+// Modo demonstração (VITE_USE_MOCKS): "banco" em memória, some ao recarregar.
+// Em modo API, todas as funções chamam o backend e passam pelo appointmentMapper.
 const ANA_AVATAR =
   'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?w=200&h=200&fit=crop&crop=faces';
 
@@ -105,8 +112,22 @@ export interface CreateAppointmentInput {
   slot: { id: string; date: string; weekday: string; time: string };
 }
 
+async function apiList(): Promise<PatientAppointment[]> {
+  return mapApiAppointments(await apiRequest<ApiAppointment[]>('/appointments/me'));
+}
+
+async function apiPatch(path: string, body?: unknown): Promise<PatientAppointment> {
+  return mapApiAppointment(await apiRequest<ApiAppointment>(path, { method: 'PATCH', body }));
+}
+
+function mockFail<T>(message: string, status = 422): Promise<T> {
+  return delay(null as never).then(() => {
+    throw new ApiError(message, { status });
+  });
+}
+
 export async function listAppointments(): Promise<PatientAppointment[]> {
-  if (!USE_MOCKS) return apiRequest<PatientAppointment[]>('/appointments/me');
+  if (!USE_MOCKS) return apiList();
   // cópia para o consumidor não mutar o "banco" direto
   return delay(db.map((a) => ({ ...a })));
 }
@@ -115,10 +136,12 @@ export async function createAppointmentRequest(
   input: CreateAppointmentInput
 ): Promise<PatientAppointment> {
   if (!USE_MOCKS) {
-    return apiRequest<PatientAppointment>('/appointments', {
+    // O paciente vem do token; o corpo leva só o horário (e o psicólogo, para conferência).
+    const created = await apiRequest<ApiAppointment>('/appointments', {
       method: 'POST',
       body: { psychologistId: input.psychologist.id, availabilityId: input.slot.id },
     });
+    return mapApiAppointment(created);
   }
   const duplicate = db.some(
     (a) =>
@@ -154,7 +177,7 @@ export async function createAppointmentRequest(
   pushNotification({
     kind: 'request',
     title: 'Nova solicitação de consulta',
-    message: `${appointment.patientName} solicitou ${appointment.weekday}, ${appointment.date} às ${appointment.time}.`,
+    message: `${appointment.patientName} solicitou ${appointment.weekday}, ${shortDate(appointment.date)} às ${appointment.time}.`,
     audience: 'psychologist',
   });
 
@@ -162,10 +185,11 @@ export async function createAppointmentRequest(
 }
 
 export async function cancelAppointment(
-  id: string
+  id: string,
+  reason?: string
 ): Promise<PatientAppointment> {
   if (!USE_MOCKS) {
-    return apiRequest<PatientAppointment>(`/appointments/${id}/cancel`, { method: 'PATCH' });
+    return apiPatch(`/appointments/${id}/cancel`, reason ? { reason } : undefined);
   }
   const appt = db.find((a) => a.id === id);
   if (!appt) {
@@ -180,6 +204,7 @@ export async function cancelAppointment(
     });
   }
   appt.status = 'CANCELADA';
+  appt.statusReason = reason ?? null;
   return delay({ ...appt });
 }
 
@@ -188,7 +213,7 @@ export async function cancelAppointment(
 /* ------------------------------------------------------------------ */
 
 export async function listPsychologistAppointments(): Promise<PatientAppointment[]> {
-  if (!USE_MOCKS) return apiRequest<PatientAppointment[]>('/appointments/me');
+  if (!USE_MOCKS) return apiList();
   const items = db
     .filter((a) => a.psychologistId === CURRENT_PSYCHOLOGIST_ID)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -197,9 +222,7 @@ export async function listPsychologistAppointments(): Promise<PatientAppointment
 }
 
 export async function acceptAppointment(id: string): Promise<PatientAppointment> {
-  if (!USE_MOCKS) {
-    return apiRequest<PatientAppointment>(`/appointments/${id}/accept`, { method: 'PATCH' });
-  }
+  if (!USE_MOCKS) return apiPatch(`/appointments/${id}/accept`);
   const appt = db.find((a) => a.id === id);
   if (!appt) {
     return delay(null as never).then(() => {
@@ -226,18 +249,26 @@ export async function acceptAppointment(id: string): Promise<PatientAppointment>
   }
 
   appt.status = 'CONFIRMADA';
+  // RNE-016 (simulado): aceitar um pedido de reagendamento encerra a consulta original.
+  if (appt.originAppointmentId) {
+    const original = db.find((a) => a.id === appt.originAppointmentId);
+    if (original?.status === 'CONFIRMADA') original.status = 'REAGENDADA';
+  }
   pushNotification({
     kind: 'confirm',
     title: 'Consulta confirmada',
-    message: `${appt.psychologistName} confirmou sua consulta de ${appt.weekday}, ${appt.date} às ${appt.time}.`,
+    message: `${appt.psychologistName} confirmou sua consulta de ${appt.weekday}, ${shortDate(appt.date)} às ${appt.time}.`,
     audience: 'patient',
   });
   return delay({ ...appt });
 }
 
-export async function rejectAppointment(id: string): Promise<PatientAppointment> {
+export async function rejectAppointment(
+  id: string,
+  reason?: string
+): Promise<PatientAppointment> {
   if (!USE_MOCKS) {
-    return apiRequest<PatientAppointment>(`/appointments/${id}/reject`, { method: 'PATCH' });
+    return apiPatch(`/appointments/${id}/reject`, reason ? { reason } : undefined);
   }
   const appt = db.find((a) => a.id === id);
   if (!appt) {
@@ -252,11 +283,76 @@ export async function rejectAppointment(id: string): Promise<PatientAppointment>
   }
 
   appt.status = 'RECUSADA';
+  appt.statusReason = reason ?? null;
   pushNotification({
     kind: 'reject',
     title: 'Consulta recusada',
-    message: `${appt.psychologistName} não pôde aceitar sua consulta de ${appt.weekday}, ${appt.date} às ${appt.time}.`,
+    message: `${appt.psychologistName} não pôde aceitar sua consulta de ${appt.weekday}, ${shortDate(appt.date)} às ${appt.time}.`,
     audience: 'patient',
   });
   return delay({ ...appt });
+}
+
+/* ------------------------------------------------------------------ */
+/* Etapa 2: desfecho (RF-019) e reagendamento (RNE-016)                */
+/* ------------------------------------------------------------------ */
+
+export type AppointmentOutcome = 'REALIZADA' | 'NAO_COMPARECEU';
+
+export async function registerOutcome(
+  id: string,
+  outcome: AppointmentOutcome
+): Promise<PatientAppointment> {
+  if (!USE_MOCKS) {
+    return apiPatch(`/appointments/${id}/${outcome === 'REALIZADA' ? 'complete' : 'no-show'}`);
+  }
+  const appt = db.find((a) => a.id === id);
+  if (!appt) return mockFail('Consulta não encontrada.', 404);
+  if (appt.status !== 'CONFIRMADA') {
+    return mockFail('Somente consultas confirmadas podem ter desfecho registrado.');
+  }
+  appt.status = outcome;
+  return delay({ ...appt });
+}
+
+export interface RescheduleInput {
+  appointmentId: string;
+  slot: { id: string; date: string; weekday: string; time: string };
+}
+
+export async function rescheduleAppointment(input: RescheduleInput): Promise<PatientAppointment> {
+  if (!USE_MOCKS) {
+    const created = await apiRequest<ApiAppointment>(
+      `/appointments/${input.appointmentId}/reschedule`,
+      { method: 'POST', body: { availabilityId: input.slot.id } }
+    );
+    return mapApiAppointment(created);
+  }
+  const original = db.find((a) => a.id === input.appointmentId);
+  if (!original) return mockFail('Consulta não encontrada.', 404);
+  if (original.status !== 'CONFIRMADA') {
+    return mockFail('Somente consultas confirmadas podem ser reagendadas.');
+  }
+  if (db.some((a) => a.originAppointmentId === original.id && a.status === 'PENDENTE')) {
+    return mockFail('Já existe um pedido de reagendamento pendente para esta consulta.', 409);
+  }
+  const request: PatientAppointment = {
+    ...original,
+    id: `ap${(nextId += 1)}`,
+    date: input.slot.date,
+    weekday: input.slot.weekday,
+    time: input.slot.time,
+    status: 'PENDENTE',
+    createdAt: new Date().toISOString(),
+    originAppointmentId: original.id,
+    statusReason: null,
+  };
+  db.unshift(request);
+  pushNotification({
+    kind: 'request',
+    title: 'Pedido de reagendamento',
+    message: `${request.patientName} pediu para trocar a consulta de ${original.weekday}, ${shortDate(original.date)} às ${original.time} para ${request.weekday}, ${shortDate(request.date)} às ${request.time}.`,
+    audience: 'psychologist',
+  });
+  return delay({ ...request });
 }

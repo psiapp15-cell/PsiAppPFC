@@ -8,6 +8,7 @@ import { PatientDashboard } from '../pages/PatientDashboard';
 import { PatientSearch } from '../pages/PatientSearch';
 import { PsychologistDetail } from '../pages/PsychologistDetail';
 import { PatientAppointments } from '../pages/PatientAppointments';
+import { PatientMessages } from '../pages/PatientMessages';
 import { PsychologistDashboard } from '../pages/PsychologistDashboard';
 import { PsychologistAvailability } from '../pages/PsychologistAvailability';
 import { PsychologistRequests } from '../pages/PsychologistRequests';
@@ -43,6 +44,7 @@ export function AppRoutes() {
           path="/patient/appointments/:status"
           element={<PatientAppointments />}
         />
+        <Route path="/patient/messages" element={<PatientMessages />} />
       </Route>
 
       <Route

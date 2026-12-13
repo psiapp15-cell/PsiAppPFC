@@ -22,7 +22,7 @@ Rotas REST implementadas, compilação Nest (`npm run build`), guards de autenti
 ## Ainda simulado ou parcial
 
 - Dados em memória no front quando `VITE_USE_MOCKS=true`
-- Integração real: login + busca de psicólogos OK; consultas/mensagens com mapper pendente
+- Integração real (etapa 2, 13/12/2026): cadastro, login com renovação, busca, consultas, disponibilidade, notificações e mensagens ligados à API; dashboard do paciente ainda com cartões decorativos
 
 ## Não apresentar como pronto
 

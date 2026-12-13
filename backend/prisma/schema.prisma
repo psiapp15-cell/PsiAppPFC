@@ -20,6 +20,10 @@ enum AppointmentStatus {
   RECUSADA
   CANCELADA
   REALIZADA
+  // Etapa 2 (migration 20261213120000): doc 17.5
+  EXPIRADA
+  REAGENDADA
+  NAO_COMPARECEU
 }
 
 enum NotificationType {
@@ -28,6 +32,10 @@ enum NotificationType {
   APPOINTMENT_REJECTED
   APPOINTMENT_CANCELLED
   SYSTEM
+  // Etapa 2 (migration 20261213120000): RF-013
+  APPOINTMENT_EXPIRED
+  APPOINTMENT_RESCHEDULED
+  NEW_MESSAGE
 }
 
 enum TherapeuticBondStatus {
@@ -130,7 +138,9 @@ model Availability {
 
   tenant       Tenant              @relation(fields: [tenantId], references: [id])
   psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id])
-  appointment  Appointment?
+  // Histórico de consultas do horário. No máximo uma ativa (PENDENTE/CONFIRMADA),
+  // garantido pelo índice único parcial da migration 20261130120000.
+  appointments Appointment[]
 
   @@index([tenantId])
   @@index([psychologistId])
@@ -141,10 +151,19 @@ model Appointment {
   tenantId       String
   patientId      String
   psychologistId String
-  availabilityId String?           @unique
+  availabilityId String?
   status         AppointmentStatus @default(PENDENTE)
+  /// Início da consulta em UTC (data + hora local do horário).
   scheduledAt    DateTime
   notes          String?
+  /// Data do aceite ou da recusa pelo psicólogo (doc: respondida_em).
+  respondedAt    DateTime?
+  /// Motivo informado na última mudança de status (doc: motivo_status).
+  statusReason   String?
+  /// Cancelamento com menos de 24 h de antecedência (RNE-015).
+  lateCancellation Boolean         @default(false)
+  /// Consulta original quando esta é um pedido de reagendamento (doc: consulta_origem_id, RNE-016).
+  originAppointmentId String?
   createdAt      DateTime          @default(now())
   updatedAt      DateTime          @updatedAt
 
@@ -152,10 +171,17 @@ model Appointment {
   patient      PatientProfile      @relation(fields: [patientId], references: [id])
   psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id])
   availability Availability?       @relation(fields: [availabilityId], references: [id])
+  origin       Appointment?        @relation("Reschedule", fields: [originAppointmentId], references: [id], onDelete: SetNull)
+  reschedules  Appointment[]       @relation("Reschedule")
 
+  // Índices únicos parciais ficam apenas no SQL das migrations 20261130120000
+  // (consulta ativa por horário/início) e 20261213120000 (um reagendamento
+  // pendente por consulta), pois o Prisma 5 não os representa no schema.
   @@index([tenantId])
   @@index([patientId])
   @@index([psychologistId])
+  @@index([availabilityId])
+  @@index([originAppointmentId])
 }
 
 model TherapeuticBond {

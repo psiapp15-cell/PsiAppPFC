@@ -1,0 +1,29 @@
+import { expireOverdue } from '../modules/appointments/service';
+
+/** RNE-014: a rotina de expiração roda a cada 5 minutos (doc RF-025). */
+export const EXPIRATION_INTERVAL_MS = 5 * 60 * 1000;
+
+/**
+ * Rotina simples com setInterval, iniciada só pelo `main.ts` (não roda nos testes).
+ * Quando o projeto adotar `@nestjs/schedule` (etapa 4, RF-025), esta função vira um
+ * método com `@Cron`.
+ */
+export function startExpirationJob(intervalMs = EXPIRATION_INTERVAL_MS): () => void {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      const count = await expireOverdue();
+      if (count > 0) console.log(`[rotina] ${count} solicitação(ões) expirada(s).`);
+    } catch (e) {
+      console.error('[rotina] falha ao expirar solicitações:', e instanceof Error ? e.message : e);
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  const timer = setInterval(tick, intervalMs);
+  timer.unref();
+  return () => clearInterval(timer);
+}

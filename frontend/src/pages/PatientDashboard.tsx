@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { Box, Button, Grid, Group, SimpleGrid, Stack, Text } from '@mantine/core';
 import { IconCalendarPlus, IconCalendar, IconSearch } from '@tabler/icons-react';
 import { ActionIcon } from '@mantine/core';
@@ -15,6 +16,7 @@ import { useAuthStore } from '../stores/authStore';
 import { palette } from '../theme';
 
 export function PatientDashboard() {
+  const navigate = useNavigate();
   const { user } = useAuthStore();
   const firstName = user?.name.split(' ')[0] ?? 'Camila';
 
@@ -37,6 +39,7 @@ export function PatientDashboard() {
             radius="xl"
             size="md"
             leftSection={<IconCalendarPlus size={18} />}
+            onClick={() => navigate('/patient/search')}
           >
             Agendar nova consulta
           </Button>

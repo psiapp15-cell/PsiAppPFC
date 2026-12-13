@@ -27,7 +27,8 @@ import { usePsychologist } from '../hooks/usePsychologists';
 import { useCreateAppointment } from '../hooks/useAppointments';
 import type { AvailableSlot } from '../types';
 import { palette } from '../theme';
-import { modalityLabel, priceRangeLabel, shortDate } from '../utils/display';
+import { initialOf, modalityLabel, priceRangeLabel, shortDate } from '../utils/display';
+import { errorMessage } from '../services/http';
 
 export function PsychologistDetail() {
   const { id } = useParams<{ id: string }>();
@@ -99,9 +100,11 @@ export function PsychologistDetail() {
           notifications.show({
             color: 'red',
             title: 'Não foi possível solicitar',
-            message:
-              err instanceof Error ? err.message : 'Tente novamente em instantes.',
+            message: errorMessage(err),
           });
+          // 409 HORARIO_INDISPONIVEL: alguém reservou antes; recarrega os horários livres.
+          setSelected(null);
+          refetch();
         },
       }
     );
@@ -114,7 +117,9 @@ export function PsychologistDetail() {
       {/* Cabeçalho do perfil */}
       <Box className="psi-card" p="xl">
         <Group gap="xl" wrap="nowrap" align="flex-start">
-          <Avatar src={p.avatar} size={96} radius="xl" />
+          <Avatar src={p.avatar || null} size={96} radius="xl" color="psiGreen">
+            {initialOf(p.name)}
+          </Avatar>
           <Stack gap={6} style={{ flex: 1 }}>
             <Group justify="space-between" align="flex-start">
               <Box>
@@ -125,13 +130,19 @@ export function PsychologistDetail() {
                   {p.crp} • {p.approach}
                 </Text>
               </Box>
-              <Group gap={6}>
-                <IconStarFilled size={16} color="#E2B33C" />
-                <Text fw={700}>{p.rating.toFixed(1).replace('.', ',')}</Text>
+              {p.reviews > 0 ? (
+                <Group gap={6}>
+                  <IconStarFilled size={16} color="#E2B33C" />
+                  <Text fw={700}>{p.rating.toFixed(1).replace('.', ',')}</Text>
+                  <Text fz={13} c={palette.textSecondary}>
+                    ({p.reviews})
+                  </Text>
+                </Group>
+              ) : (
                 <Text fz={13} c={palette.textSecondary}>
-                  ({p.reviews})
+                  Novo na plataforma
                 </Text>
-              </Group>
+              )}
             </Group>
 
             <Group gap={8} mt={4}>
@@ -149,7 +160,8 @@ export function PsychologistDetail() {
                 <Text fz={13}>{p.location}</Text>
               </Group>
               <Text fz={13} fw={600} c={palette.greenDark}>
-                {priceRangeLabel(p.priceMin, p.priceMax)} / sessão
+                {priceRangeLabel(p.priceMin, p.priceMax)}
+                {p.priceMax > 0 ? ' / sessão' : ''}
               </Text>
             </Group>
           </Stack>

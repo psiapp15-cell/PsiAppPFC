@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import type { AuthUser, User, UserRole } from '../types';
+import { notifications } from '@mantine/notifications';
+import type { AuthUser, RegisterRequest, User, UserRole } from '../types';
 import { currentPatient, currentPsychologist } from '../mocks/data';
 import * as authService from '../services/authService';
 import { USE_MOCKS } from '../config/runtime';
@@ -9,7 +10,8 @@ import {
   readMockAuthFromPath,
   roleFromPath,
 } from '../utils/demoAuth';
-import { tokenStorage } from '../services/apiClient';
+import { setSessionExpiredHandler, tokenStorage } from '../services/apiClient';
+import { queryClient } from '../queryClient';
 
 interface AuthState {
   user: User | null;
@@ -18,6 +20,8 @@ interface AuthState {
   login: (role: UserRole) => void;
 
   signIn: (email: string, password: string) => Promise<UserRole>;
+  /** Cadastro real (RF-001/RF-003) seguido de login com as mesmas credenciais. */
+  signUp: (input: RegisterRequest) => Promise<UserRole>;
   logout: () => void;
 }
 
@@ -84,8 +88,24 @@ export const useAuthStore = create<AuthState>()(
         });
         return role;
       },
+      signUp: async (input) => {
+        await authService.register(input);
+        if (USE_MOCKS) {
+          const role: UserRole = input.role === 'PSYCHOLOGIST' ? 'psychologist' : 'patient';
+          set({ user: mockUserForRole(role), isAuthenticated: true });
+          return role;
+        }
+        const res = await authService.login({ email: input.email, password: input.password });
+        const role = toFrontRole(res.user.role);
+        set({
+          user: { id: res.user.id, name: res.user.name, email: res.user.email, role },
+          isAuthenticated: true,
+        });
+        return role;
+      },
       logout: () => {
         authService.logout();
+        queryClient.clear();
         set({ user: null, isAuthenticated: false });
       },
     }),
@@ -111,3 +131,15 @@ export const useAuthStore = create<AuthState>()(
     }
   )
 );
+
+// Sessão que não pôde ser renovada (refresh expirado/inválido): volta para o login.
+setSessionExpiredHandler(() => {
+  queryClient.clear();
+  useAuthStore.setState({ user: null, isAuthenticated: false });
+  notifications.show({
+    id: 'session-expired',
+    color: 'yellow',
+    title: 'Sessão encerrada',
+    message: 'Sua sessão expirou. Entre novamente para continuar.',
+  });
+});

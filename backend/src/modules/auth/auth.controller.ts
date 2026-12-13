@@ -25,6 +25,7 @@ export class AuthController {
   }
 
   @Post('login')
+  @HttpCode(200)
   @UsePipes(new ZodValidationPipe(loginSchema))
   login(@Body() body: unknown) {
     return authService.login(body as Parameters<typeof authService.login>[0]);

@@ -32,9 +32,21 @@ Stack: React, TypeScript, Vite, Mantine UI, Zustand, TanStack Query.
 
 ## Pendências (8º período)
 
-- Mapper do shape da API para o tipo `Psychologist`
-- Mapper de mensagens administrativas
-- Edição de perfil
-- Fluxo E2E com API + Neon sem mocks
+- ~~Mapper do shape da API para o tipo `Psychologist`~~ (etapa 2)
+- ~~Mapper de mensagens administrativas~~ (etapa 2)
+- Edição de perfil (RF-017)
+- ~~Fluxo E2E com API + Neon sem mocks~~ (validado manualmente na etapa 2; E2E versionado na etapa 5)
+
+## Dezembro/2026 — Retomada, etapa 2 (integração com a API)
+
+- `apiClient`: refresh token guardado, renovação automática ao receber 401 (uma única chamada para várias requisições), sessão encerrada quando não dá para renovar; erros no formato único (`message`, `code`, `details`, `requestId`).
+- Mappers em `src/services/mappers/`: `appointmentMapper`, `availabilityMapper`, `notificationMapper` (`type` → `kind`), `messageMapper`; `psychologistMapper` sem valores inventados e com o dia da semana corrigido.
+- Telas com dados reais: Minhas consultas (cancelar com motivo, reagendar, mensagem), Solicitações (recusar com motivo, pedido de reagendamento), Agenda (desfecho e cancelamento), Disponibilidade (horário reservado bloqueado), Painel (pacientes vinculados).
+- Novos: sino de notificações no cabeçalho, `/patient/messages`, componente `MessagesCenter`, `ConfirmReasonModal`, `RescheduleModal`.
+- Cadastro real com `@mantine/form` (paciente e psicólogo, CRP), login automático depois do cadastro.
+- Busca paginada com filtros no servidor; localização e faixa de valor só no modo demonstração (dependem do perfil completo, etapa 3).
+- `src/utils/datetime.ts`: datas no fuso de São Paulo; `src/queryClient.ts` limpo no logout.
+- Ajustes pós-teste: modo demonstração visível (aviso, selo, console), seletor de perfil só no modo demonstração, mensagens simuladas por perfil, clique na notificação abre a tela relacionada (`utils/notificationTarget.ts`).
+- Testes: 95 (eram 23).
 
 Arquitetura geral: [`../../docs/arquitetura.md`](../../docs/arquitetura.md).

@@ -31,14 +31,18 @@ import {
 import type { Modality, PsychologistSlot } from '../types';
 import { palette } from '../theme';
 import { modalityLabel, shortDate } from '../utils/display';
+import { todayInClinic } from '../utils/datetime';
+import { errorMessage } from '../services/http';
+import { USE_MOCKS } from '../config/runtime';
 
-const TODAY = '2026-05-30';
+// Modo demonstração mantém a data fictícia dos mocks; com a API, hoje em São Paulo.
+const TODAY = USE_MOCKS ? '2026-05-30' : todayInClinic();
 
 function notifyError(err: unknown) {
   notifications.show({
     color: 'red',
     title: 'Não foi possível salvar',
-    message: err instanceof Error ? err.message : 'Tente novamente em instantes.',
+    message: errorMessage(err),
   });
 }
 
@@ -96,7 +100,11 @@ export function PsychologistAvailability() {
   return (
     <PageSkeleton
       title="Disponibilidade"
-      subtitle="Cadastre, edite e remova seus horários de atendimento. Dados simulados — sem backend nesta fase."
+      subtitle={
+        USE_MOCKS
+          ? 'Cadastre, edite e remova seus horários de atendimento. Dados simulados.'
+          : 'Cadastre, edite e remova seus horários. Horários reservados por uma consulta pendente ou confirmada não podem ser alterados.'
+      }
     >
       {/* Formulário de novo horário */}
       <Box className="psi-card" p="lg">
@@ -179,9 +187,21 @@ export function PsychologistAvailability() {
                     <Text fw={700} fz={15}>
                       {s.weekday}, {shortDate(s.date)} às {s.time}
                     </Text>
-                    <Badge variant="light" color="psiTeal" radius="sm" mt={4}>
-                      {modalityLabel[s.modality]}
-                    </Badge>
+                    <Group gap={6} mt={4}>
+                      <Badge variant="light" color="psiTeal" radius="sm">
+                        {modalityLabel[s.modality]}
+                      </Badge>
+                      {s.booked && (
+                        <Badge
+                          variant="light"
+                          color={s.bookedStatus === 'CONFIRMADA' ? 'psiGreen' : 'yellow'}
+                          radius="sm"
+                        >
+                          {s.bookedStatus === 'CONFIRMADA' ? 'Confirmado' : 'Reservado'}
+                          {s.bookedBy ? ` • ${s.bookedBy}` : ''}
+                        </Badge>
+                      )}
+                    </Group>
                   </Box>
                 </Group>
                 <Group gap={6}>
@@ -189,6 +209,8 @@ export function PsychologistAvailability() {
                     variant="subtle"
                     color="psiGreen"
                     size="lg"
+                    aria-label="Editar horário"
+                    disabled={s.booked}
                     onClick={() => startEdit(s)}
                   >
                     <IconPencil size={18} />
@@ -197,7 +219,9 @@ export function PsychologistAvailability() {
                     variant="subtle"
                     color="red"
                     size="lg"
-                    loading={removeSlot.isPending}
+                    aria-label="Remover horário"
+                    disabled={s.booked}
+                    loading={removeSlot.isPending && removeSlot.variables === s.id}
                     onClick={() => handleRemove(s)}
                   >
                     <IconTrash size={18} />

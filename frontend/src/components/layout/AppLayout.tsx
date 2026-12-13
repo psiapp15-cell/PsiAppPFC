@@ -3,6 +3,7 @@ import { Outlet } from 'react-router-dom';
 import { Topbar } from './Topbar';
 import { Sidebar } from './Sidebar';
 import classes from './AppLayout.module.css';
+import { DemoModeBadge } from '../common/DemoModeNotice';
 
 export function AppLayout() {
   return (
@@ -14,6 +15,7 @@ export function AppLayout() {
           <Outlet />
         </Box>
       </Box>
+      <DemoModeBadge />
     </Box>
   );
 }

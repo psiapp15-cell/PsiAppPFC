@@ -49,12 +49,12 @@ Paciente / Psicólogo
 | Modo | Variável | Uso |
 |------|----------|-----|
 | Mock | `VITE_USE_MOCKS=true` | Apresentação offline, dados em memória |
-| API | `VITE_USE_MOCKS=false` | Login real, busca de psicólogos (mapper Prisma → UI) |
+| API | `VITE_USE_MOCKS=false` | Todas as telas na API real; respostas convertidas pelos mappers de `src/services/mappers/` |
 
 ## Segurança
 
 - Senhas: bcrypt
-- Sessão: JWT access + refresh (stateless)
+- Sessão: JWT access (15 min) + refresh (7 dias, stateless); o `apiClient` renova sozinho ao receber 401 (cookie httpOnly previsto na etapa 3)
 - RBAC: `PATIENT`, `PSYCHOLOGIST`, `ADMIN`
 - Prontuário: API retorna **501** até requisitos clínicos/auditoria
 
@@ -62,10 +62,11 @@ Paciente / Psicólogo
 
 | Fluxo | Estado |
 |-------|--------|
-| Login + JWT | OK |
-| Busca `/patient/search` | OK (mapper) |
-| Perfil psicólogo | OK |
-| Consultas, mensagens (front) | Parcial — mappers pendentes |
+| Cadastro, login + JWT com renovação automática | OK (etapa 2) |
+| Busca `/patient/search` (filtros no servidor, paginada) | OK (etapa 2) |
+| Perfil psicólogo e solicitação | OK |
+| Consultas: aceitar, recusar, cancelar, reagendar, desfecho, expiração | OK (etapa 2) |
+| Disponibilidade, notificações (sino) e mensagens | OK (etapa 2) |
 | Prontuário | Bloqueado |
 
 Evolução: [`proximos-passos.md`](proximos-passos.md).

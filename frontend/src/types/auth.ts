@@ -1,12 +1,22 @@
-
 export type ApiUserRole = 'PATIENT' | 'PSYCHOLOGIST' | 'ADMIN';
 
+/** Corpo de POST /auth/register (RF-001 e RF-003). Campos extras são recusados pela API. */
 export interface RegisterRequest {
-  tenantId: string;
+  /** Opcional: sem ele a API usa o tenant público. */
+  tenantId?: string;
   name: string;
   email: string;
   password: string;
-  role?: ApiUserRole;
+  role: 'PATIENT' | 'PSYCHOLOGIST';
+  // Paciente
+  phone?: string;
+  /** AAAA-MM-DD; a API exige 18 anos ou mais. */
+  birthDate?: string;
+  // Psicólogo
+  crp?: string;
+  specialty?: string;
+  approach?: string;
+  bio?: string;
 }
 
 export interface LoginRequest {

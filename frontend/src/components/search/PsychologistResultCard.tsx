@@ -3,7 +3,7 @@ import { IconMapPin, IconStarFilled } from '@tabler/icons-react';
 import { useNavigate } from 'react-router-dom';
 import type { Psychologist } from '../../types';
 import { palette } from '../../theme';
-import { modalityLabel, priceRangeLabel } from '../../utils/display';
+import { initialOf, modalityLabel, priceRangeLabel } from '../../utils/display';
 
 export function PsychologistResultCard({ p }: { p: Psychologist }) {
   const navigate = useNavigate();
@@ -13,7 +13,9 @@ export function PsychologistResultCard({ p }: { p: Psychologist }) {
     <Box className="psi-card" p="lg" h="100%">
       <Stack gap="md" h="100%">
         <Group gap={14} wrap="nowrap" align="flex-start">
-          <Avatar src={p.avatar} size={64} radius="xl" />
+          <Avatar src={p.avatar || null} size={64} radius="xl" color="psiGreen">
+            {initialOf(p.name)}
+          </Avatar>
           <Box style={{ flex: 1, minWidth: 0 }}>
             <Text fw={700} fz={17} lineClamp={1}>
               {p.name}
@@ -21,15 +23,21 @@ export function PsychologistResultCard({ p }: { p: Psychologist }) {
             <Text fz={12} c={palette.textSecondary}>
               {p.crp}
             </Text>
-            <Group gap={6} mt={6}>
-              <IconStarFilled size={14} color="#E2B33C" />
-              <Text fz={12} fw={600}>
-                {(p.rating ?? 0).toFixed(1).replace('.', ',')}
+            {p.reviews > 0 ? (
+              <Group gap={6} mt={6}>
+                <IconStarFilled size={14} color="#E2B33C" />
+                <Text fz={12} fw={600}>
+                  {(p.rating ?? 0).toFixed(1).replace('.', ',')}
+                </Text>
+                <Text fz={12} c={palette.textSecondary}>
+                  ({p.reviews})
+                </Text>
+              </Group>
+            ) : (
+              <Text fz={12} c={palette.textSecondary} mt={6}>
+                Novo na plataforma
               </Text>
-              <Text fz={12} c={palette.textSecondary}>
-                ({p.reviews ?? 0})
-              </Text>
-            </Group>
+            )}
           </Box>
         </Group>
 
@@ -57,7 +65,7 @@ export function PsychologistResultCard({ p }: { p: Psychologist }) {
           </Text>
           <Text fz={11} c={hasSlots ? palette.green : palette.textSecondary}>
             {hasSlots
-              ? `${p.availableSlots.length} horários`
+              ? `Próximo: ${p.availableSlots[0].weekday} ${p.availableSlots[0].date.slice(8, 10)}/${p.availableSlots[0].date.slice(5, 7)} ${p.availableSlots[0].time}`
               : 'Sem horários'}
           </Text>
         </Group>

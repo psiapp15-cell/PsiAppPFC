@@ -1,6 +1,6 @@
 import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
-import { AppError } from '../../shared/errors/AppError';
-import { verifyToken } from '../../shared/utils/jwt';
+import { AppError, ErrorCodes } from '../../shared/errors/AppError';
+import { verifyAccessToken } from '../../shared/utils/jwt';
 import type { AuthenticatedRequest } from '../types/authenticated-request';
 
 @Injectable()
@@ -14,12 +14,12 @@ export class JwtAuthGuard implements CanActivate {
 
     const token = header.slice(7);
     try {
-      const payload = verifyToken(token);
+      const payload = verifyAccessToken(token);
       req.user = payload;
       req.tenantId = payload.tenantId;
       return true;
     } catch {
-      throw new AppError(401, 'Token inválido ou expirado.');
+      throw new AppError(401, 'Token inválido ou expirado.', { code: ErrorCodes.TOKEN_INVALIDO });
     }
   }
 }

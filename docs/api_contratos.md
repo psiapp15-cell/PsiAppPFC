@@ -1,128 +1,258 @@
 # PsiApp — Contratos de API
 
 Base URL: `/api` (ex.: `http://localhost:3333/api`)  
-Implementação: **NestJS** · validação **Zod** · auth **JWT** · papéis **RBAC** (`JwtAuthGuard` + `@Roles`).
+Implementação: **NestJS** · validação **Zod** · auth **JWT** · papéis **RBAC** (`JwtAuthGuard` + `RolesGuard` + `@Roles`).
 
 Health check (fora do prefixo): `GET http://localhost:3333/health`
 
+Atualizado em 13/12/2026 (retomada, etapa 2). Contratos alvo da doc v2.0 (seção 22.4) ainda não implementados estão em [`proximos-passos.md`](proximos-passos.md).
+
 ## Convenções
 
-- Auth: header `Authorization: Bearer <accessToken>`
-- Multi-tenant: `tenantId` no JWT ou header `x-tenant-id` em rotas públicas
-- Papéis: `PATIENT`, `PSYCHOLOGIST`, `ADMIN`
-- Erros: `{ "error": string, "details"?: unknown }`
-- Status: 400 validação · 401 auth · 403 permissão · 404 não encontrado · 409 conflito · 501 não implementado
+- Auth: header `Authorization: Bearer <accessToken>`. Só access token é aceito aqui; o refresh token só vale em `/auth/refresh`.
+- Multi-tenant: `tenantId` vem do JWT (header `x-tenant-id` só em rotas públicas).
+- Papéis: `PATIENT`, `PSYCHOLOGIST`, `ADMIN`.
+- Paciente e psicólogo de uma operação **sempre** vêm do token, nunca do corpo.
+- Datas: persistidas em UTC; a hora do horário (`time`) é local de São Paulo (-03:00). `Availability.date` é meia-noite UTC do dia local.
+- Cada resposta traz o header `x-request-id` (o recebido, se válido, ou um UUID novo).
 
-Legenda de status no projeto: **ok** = backend pronto · **mock** = só frontend simulado · **pendente** = falta integrar
+### Formato único de erro (doc, seção 22.3) — etapa 2
+
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "code": "HORARIO_INDISPONIVEL",
+  "message": "O horário selecionado não está mais disponível.",
+  "details": { "...": "opcional" },
+  "requestId": "3f2c9a1e-7b4d-4c1a-9e55-0d8a2f6b7c10",
+  "timestamp": "2026-12-13T14:05:00.000Z"
+}
+```
+
+- `error` é o nome do status HTTP. O texto legível fica em `message` (**mudou na etapa 2**: antes `error` trazia o texto).
+- `details` aparece em erros de validação (`{ formErrors, fieldErrors }` do Zod) e no filtro recusado.
+- Códigos padrão por status: 400 `DADOS_INVALIDOS`, 401 `NAO_AUTENTICADO`, 403 `ACESSO_NEGADO`, 404 `NAO_ENCONTRADO`, 409 `CONFLITO`, 422 `REGRA_DE_NEGOCIO`, 500 `ERRO_INTERNO`, 501 `NAO_IMPLEMENTADO`.
+- Códigos específicos: `VALIDACAO`, `FILTRO_NAO_PERMITIDO`, `CREDENCIAIS_INVALIDAS`, `TOKEN_INVALIDO`, `EMAIL_JA_CADASTRADO`, `TENANT_INVALIDO`, `HORARIO_INDISPONIVEL`, `HORARIO_DUPLICADO`, `HORARIO_COM_CONSULTA`, `FORA_DA_JANELA`, `TRANSICAO_INVALIDA`, `ALTERACAO_CONCORRENTE`, `REAGENDAMENTO_PENDENTE`, `MENSAGEM_NAO_PERMITIDA`.
+
+Status: 400 validação ou filtro não permitido · 401 auth · 403 papel sem permissão · 404 não encontrado ou de outro usuário · 409 conflito de horário/duplicidade · 422 regra de negócio (transição inválida, horário fora da janela) · 501 não implementado.
 
 ---
 
 ## Autenticação
 
-### POST /auth/register — ok
-Body: `{ tenantId, name, email, password, role }`  
-Resposta 201: `{ id, name, email, role, tenantId }`
+### POST /auth/register · público
+Body (campos não declarados são recusados):
 
-### POST /auth/login — ok
-Body: `{ email, password }`  
-Resposta 200: `{ user, accessToken, refreshToken }`
+```json
+{
+  "tenantId": "opcional; sem ele usa o tenant público (PUBLIC_TENANT_SLUG, padrão demo)",
+  "name": "string",
+  "email": "string",
+  "password": "mín. 8, letras e números",
+  "role": "PATIENT | PSYCHOLOGIST",
+  "phone": "opcional (paciente)",
+  "birthDate": "opcional, ISO; exige 18+ (paciente)",
+  "crp": "obrigatório para PSYCHOLOGIST, ex.: 06/123456",
+  "specialty": "opcional", "approach": "opcional", "bio": "opcional, até 1000"
+}
+```
 
-### GET /auth/me — ok
-Requer token. Resposta: dados do usuário logado.
+Cria usuário e perfil (paciente ou psicólogo) na mesma operação. `ADMIN` não pode ser autoatribuído (400).  
+Resposta 201: `{ id, name, email, role, tenantId }` · 400 `VALIDACAO` (com `details.fieldErrors`) · 400 `TENANT_INVALIDO` · 409 `EMAIL_JA_CADASTRADO`.
 
-### POST /auth/refresh — ok
-Body: `{ refreshToken }`  
-Resposta 200: `{ accessToken, refreshToken }`
+### POST /auth/login · público
+Body: `{ email, password, tenantId? }` · Resposta **200**: `{ user, accessToken, refreshToken }` · 401 `CREDENCIAIS_INVALIDAS` (também quando o e-mail existe em mais de um tenant e `tenantId` não foi informado).
+
+### GET /auth/me · autenticado
+
+### POST /auth/refresh · público
+Body: `{ refreshToken }` · Resposta 200: `{ accessToken, refreshToken }` · 401 `TOKEN_INVALIDO` se o token não for de refresh, estiver expirado ou o usuário não existir mais.  
+O front guarda o refresh token e chama esta rota sozinho ao receber 401 (ver "Integração frontend").
 
 ---
 
 ## Psicólogos
 
-### GET /psychologists — ok
-Lista profissionais do tenant. Filtros permitidos: specialty, modality, location, weekday, maxPrice.
+### GET /psychologists · autenticado — busca (RF-006, RF-010)
+Parâmetros aceitos (lista fechada; **qualquer outro → 400 `FILTRO_NAO_PERMITIDO`**):
 
-### GET /psychologists/:id — ok
-Detalhe + horários livres.
+| Parâmetro | Valores | Efeito |
+|-----------|---------|--------|
+| `specialty` | texto | especialidade igual (sem diferenciar maiúsculas) |
+| `approach` | texto | abordagem contém o texto |
+| `modality` | `online`, `presencial`, `hibrido` (qualquer caixa) | ao menos um horário livre nessa modalidade |
+| `weekday` | `dom`, `seg`, `ter`, `qua`, `qui`, `sex`, `sab` (aceita `Sáb`, `SEG`...) | ao menos um horário livre nesse dia |
+| `date` | `AAAA-MM-DD` | ao menos um horário livre nessa data |
+| `period` | `manha` (6h–12h), `tarde` (12h–18h), `noite` (18h+) | ao menos um horário livre nesse período |
+| `sort` | `proxima` (padrão), `nome` | ordem por próximo horário livre ou por nome |
+| `page`, `pageSize` | inteiros (padrão 1 e 12; máx. 50) | paginação |
+
+Resposta 200 (**mudou na etapa 2**, antes era uma lista):
+
+```json
+{
+  "items": [
+    {
+      "id": "...", "crp": "CRP 06/123456", "specialty": "Ansiedade", "approach": "...", "bio": "...",
+      "user": { "id": "...", "name": "Dra. Ana Costa", "email": "..." },
+      "availabilities": [{ "id": "...", "date": "2026-12-15T00:00:00.000Z", "time": "14:00", "modality": "ONLINE" }],
+      "nextSlot": { "id": "...", "date": "...", "time": "14:00", "modality": "ONLINE" }
+    }
+  ],
+  "page": 1, "pageSize": 12, "total": 1
+}
+```
+
+`availabilities` traz só horários que ainda podem ser solicitados (livres, de 2 h a 60 dias, RNE-013). Localização e faixa de valor dependem do perfil profissional completo (etapa 3).
+
+### GET /psychologists/:id · autenticado
+Detalhe + horários **solicitáveis** (livres, de 2 h a 60 dias), ordenados.
 
 ---
 
 ## Disponibilidade
 
-### GET /availability/:psychologistId — ok
-Lista horários. Alias de `GET /scheduling/psychologist/:id`.
+### GET /scheduling/me · PSYCHOLOGIST — etapa 2
+Horários do psicólogo autenticado de hoje (São Paulo) em diante. Cada item traz a consulta ativa, se houver:
 
-Cadastro/remoção: `POST /scheduling` e `DELETE /scheduling/:id` — requer papéis **PSYCHOLOGIST** ou **ADMIN**.
+```json
+[{ "id": "...", "date": "...", "time": "14:00", "modality": "ONLINE", "isBooked": true,
+   "appointments": [{ "id": "...", "status": "PENDENTE", "patient": { "user": { "name": "Camila Souza" } } }] }]
+```
+
+### GET /availability/:psychologistId · autenticado
+Alias de `GET /scheduling/psychologist/:id`.
+
+### POST /scheduling · PSYCHOLOGIST, ADMIN
+Body: `{ date, time: "HH:mm", modality?: ONLINE|PRESENCIAL|HIBRIDO, psychologistId? }`.  
+Psicólogo cadastra para si (`psychologistId` de outro → 403). Admin precisa informar `psychologistId` do tenant.  
+422 `FORA_DA_JANELA` horário no passado · 409 `HORARIO_DUPLICADO`.
+
+### PATCH /scheduling/:id · PSYCHOLOGIST (próprio), ADMIN — etapa 2
+Body (ao menos um campo): `{ date?, time?, modality? }`.  
+404 horário de outro psicólogo · 409 `HORARIO_COM_CONSULTA` (consulta PENDENTE ou CONFIRMADA) · 409 `HORARIO_DUPLICADO` · 422 data/hora no passado.
+
+### DELETE /scheduling/:id · PSYCHOLOGIST (próprio), ADMIN
+409 `HORARIO_COM_CONSULTA` se houver consulta PENDENTE ou CONFIRMADA no horário.
 
 ---
 
 ## Agendamentos
 
-### POST /appointments — ok
-Body: `{ patientId, psychologistId, availabilityId, notes? }`  
-Nasce com status `PENDENTE`.
+Status (doc 17.5): `PENDENTE`, `CONFIRMADA`, `RECUSADA`, `CANCELADA`, `REALIZADA`, `EXPIRADA`, `REAGENDADA`, `NAO_COMPARECEU` (os três últimos na etapa 2).
 
-### GET /appointments/me — ok
-Consultas do usuário logado (paciente ou psicólogo).
+Respostas incluem `psychologist { id, specialty, user { id, name } }`, `patient { id, user { id, name } }`, `availability { id, date, time, modality }`, `scheduledAt` (início em UTC), `respondedAt`, `statusReason`, `lateCancellation`, `originAppointmentId` (pedido de reagendamento).
 
-### PATCH /appointments/:id/accept — ok
-Psicólogo ou admin aceita → `CONFIRMADA`.
+| De | Para | Quem | Rota |
+|----|------|------|------|
+| – | PENDENTE | Paciente | `POST /appointments` ou `POST /appointments/:id/reschedule` |
+| PENDENTE | CONFIRMADA | Psicólogo | `PATCH /appointments/:id/accept` |
+| PENDENTE | RECUSADA | Psicólogo | `PATCH /appointments/:id/reject` |
+| PENDENTE / CONFIRMADA | CANCELADA | Paciente ou psicólogo, antes do início | `PATCH /appointments/:id/cancel` |
+| PENDENTE | EXPIRADA | Sistema, no início sem resposta (RNE-014) | rotina a cada 5 min |
+| CONFIRMADA | REAGENDADA | Sistema, quando o pedido de reagendamento é aceito (RNE-016) | (aceite do pedido) |
+| CONFIRMADA | REALIZADA / NAO_COMPARECEU | Psicólogo, depois do início (RNE-018) | `PATCH /appointments/:id/complete` · `/no-show` |
 
-### PATCH /appointments/:id/reject — ok
-Psicólogo ou admin recusa → `RECUSADA`.
+Transição fora da tabela → 422 `TRANSICAO_INVALIDA`.
 
-### PATCH /appointments/:id/cancel — ok
-Cancela → `CANCELADA`.
+### POST /appointments · PATIENT
+Body: `{ availabilityId, psychologistId?, notes? }` (`patientId`, se enviado, é ignorado).  
+Reserva o horário na hora (fica indisponível enquanto PENDENTE ou CONFIRMADA) e notifica o psicólogo.  
+201 PENDENTE · 404 horário inexistente · 409 `HORARIO_INDISPONIVEL` · 422 `FORA_DA_JANELA` (passado, menos de 2 h ou além de 60 dias).
+
+### POST /appointments/:id/reschedule · PATIENT (dono) — etapa 2
+Body: `{ availabilityId, reason? }` (horário livre do **mesmo** psicólogo).  
+Cria nova solicitação PENDENTE com `originAppointmentId = :id`. A original continua CONFIRMADA até o aceite do pedido; se o pedido for recusado ou expirar, nada muda nela.  
+201 · 404 consulta de outro paciente ou horário de outro psicólogo · 409 `REAGENDAMENTO_PENDENTE` (já existe pedido pendente) · 409 `HORARIO_INDISPONIVEL` · 422 consulta não confirmada, já iniciada ou mesmo horário.
+
+### GET /appointments/me · autenticado
+Paciente: as próprias. Psicólogo: as próprias. Admin: todas do tenant.
+
+### GET /appointments/psychologist/:id · GET /appointments/patient/:id · ADMIN
+
+### PATCH /appointments/:id/accept · PSYCHOLOGIST (responsável)
+PENDENTE → CONFIRMADA; cria ou reativa o vínculo terapêutico; notifica o paciente.  
+Se for pedido de reagendamento: a consulta original vira REAGENDADA e o horário dela é liberado (notificação `APPOINTMENT_RESCHEDULED`).  
+404 consulta de outro psicólogo · 422 não está PENDENTE ou horário já passou · 409 `ALTERACAO_CONCORRENTE`.
+
+### PATCH /appointments/:id/reject · PSYCHOLOGIST (responsável)
+Body opcional: `{ reason? }`. PENDENTE → RECUSADA; libera o horário; notifica o paciente.
+
+### PATCH /appointments/:id/cancel · PATIENT ou PSYCHOLOGIST da consulta
+Body opcional: `{ reason? }`. PENDENTE/CONFIRMADA → CANCELADA antes do início; libera o horário; notifica a outra parte.  
+CONFIRMADA com menos de 24 h: `lateCancellation = true` (RNE-015). Cancelar a original também cancela o pedido de reagendamento pendente dela. Admin → 403.
+
+### PATCH /appointments/:id/complete · PATCH /appointments/:id/no-show · PSYCHOLOGIST (responsável) — etapa 2
+CONFIRMADA → REALIZADA / NAO_COMPARECEU, só **depois** do horário de início (RNE-018). 422 `TRANSICAO_INVALIDA` antes do início ou se não estiver CONFIRMADA.
+
+### Rotina de expiração (RNE-014) — etapa 2
+`src/jobs/expiration.ts`, iniciada pelo `main.ts`: ao subir e a cada 5 minutos, PENDENTE com início atingido → EXPIRADA, horário liberado, paciente notificado (`APPOINTMENT_EXPIRED`).
 
 ---
 
 ## Notificações
 
-### GET /notifications/me — ok
-Lista notificações do usuário.
+Itens `{ id, type, title, message, read, createdAt }` com `type` em `APPOINTMENT_REQUEST`, `APPOINTMENT_CONFIRMED`, `APPOINTMENT_REJECTED`, `APPOINTMENT_CANCELLED`, `APPOINTMENT_EXPIRED`, `APPOINTMENT_RESCHEDULED`, `NEW_MESSAGE`, `SYSTEM`. Geradas pelo ciclo de consulta e pelas mensagens. Até 100 mais recentes.
 
-### PATCH /notifications/me/read-all — ok
-Marca todas como lidas.
-
----
-
-## Mensagens
-
-### GET /messages — ok
-Caixa do usuário (alias `/messages/me`).
-
-### POST /messages — ok
-Body: `{ recipientId, subject?, body }`
+| Rota | Descrição |
+|------|-----------|
+| `GET /notifications/me` (alias `GET /notifications`) | lista do usuário |
+| `PATCH /notifications/me/read-all` (alias `PATCH /notifications/read-all`) | marca todas como lidas |
+| `PATCH /notifications/:id/read` | marca uma como lida (de outro usuário → 404) — etapa 2 |
 
 ---
 
-## Admin / auditoria
+## Mensagens (RF-011, RNE-020)
 
-### GET /audit — ok
-Somente **ADMIN**. Lista logs de auditoria do tenant.
+Só entre paciente e psicólogo com consulta registrada entre si. Itens com `sender { id, name, role }` e `recipient { id, name, role }` (sem e-mail).
 
-### GET /therapeutic-bonds — ok
-**ADMIN** (lista geral) · **PSYCHOLOGIST/ADMIN** em `/therapeutic-bonds/psychologist/:id`.
+| Rota | Descrição |
+|------|-----------|
+| `GET /messages` (alias `/messages/me`) | recebidas |
+| `GET /messages/sent` | enviadas — etapa 2 |
+| `GET /messages/contacts` | com quem o usuário pode falar: `[{ id, name, role }]` (id de **usuário**) — etapa 2 |
+| `POST /messages` | Body `{ recipientId, subject?, body }` (até 2.000 caracteres). Notifica o destinatário (`NEW_MESSAGE`). 403 `MENSAGEM_NAO_PERMITIDA` sem consulta · 404 destinatário fora do tenant · 422 para si mesmo |
+| `PATCH /messages/:id/read` | marca recebida como lida (de outro → 404) — etapa 2 |
 
-### GET /patients — ok
-**PSYCHOLOGIST** ou **ADMIN**.
+As conversas no formato da doc v2.0 (`/conversations`) ficam para a etapa 4.
+
+---
+
+## Administração e vínculos
+
+| Rota | Acesso |
+|------|--------|
+| `GET /users` | ADMIN |
+| `GET /users/me` | autenticado |
+| `GET /users/:id` | ADMIN ou o próprio usuário |
+| `GET /tenants` | ADMIN (retorna só o próprio tenant) |
+| `POST /tenants` | ADMIN (provisório até RF-023) |
+| `GET /audit` | ADMIN |
+| `GET /therapeutic-bonds` | ADMIN |
+| `GET /therapeutic-bonds/me` | PSYCHOLOGIST (os próprios vínculos) |
+| `GET /therapeutic-bonds/psychologist/:id` | ADMIN |
+| `GET /patients`, `GET /patients/:id` | PSYCHOLOGIST (só pacientes com consulta com ele) · ADMIN (tenant inteiro) |
 
 ---
 
 ## Bloqueado
 
-### GET /medical-records — 501
-Prontuário não implementado nesta entrega (rota protegida, retorna 501).
+### GET /medical-records · 501
+Prontuário não implementado (etapa 4: guard quádruplo, AES-256-GCM, auditoria).
 
 ---
 
 ## Integração frontend
 
-Por padrão `VITE_USE_MOCKS=true`. Com `false` + `VITE_API_URL`, os services chamam a API.
+Por padrão `VITE_USE_MOCKS=true`. Com `false` + `VITE_API_URL`, os services chamam a API e convertem as respostas com os mappers de `frontend/src/services/mappers/`.
 
-| Service | Endpoints | Situação |
+| Service | Endpoints | Situação (etapa 2) |
 |---|---|---|
-| authService | login, register, me | mock / real parcial |
-| psychologistService | GET psychologists | real (mapper OK) / mock |
-| appointmentService | appointments/* | mock / real parcial |
-| notificationService | notifications/me | mock / real parcial |
-| messageService | messages | mock (mapper pendente) |
+| apiClient | todos | guarda access + refresh; ao receber 401 renova em `/auth/refresh` (uma renovação para várias requisições) e repete uma vez; se falhar, encerra a sessão e volta ao login; lê `message`, `code`, `details` e `requestId` dos erros |
+| authService | login, register, me | real; cadastro de paciente e psicólogo com `@mantine/form`, login automático após cadastro |
+| psychologistService | GET psychologists (paginado), GET psychologists/:id | filtros no servidor (especialidade, modalidade, dia); sem preço/avaliação inventados |
+| appointmentService | appointments/* | `appointmentMapper` (data/hora em São Paulo); cancelar e recusar com motivo; reagendar; desfecho |
+| availabilityService | scheduling/me, POST/PATCH/DELETE scheduling | real, com aviso de horário reservado |
+| notificationService | notifications/* | `notificationMapper` (`type` → `kind`); sino no cabeçalho com contador; clique abre a tela relacionada; atualização a cada 30 s |
+| messageService | messages, messages/sent, messages/contacts | `messageMapper`; tela de mensagens para paciente e psicólogo; atualização a cada 15 s |

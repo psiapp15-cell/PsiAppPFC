@@ -5,6 +5,9 @@ export type NotificationKind =
   | 'confirm'
   | 'reject'
   | 'cancel'
+  | 'expire'
+  | 'reschedule'
+  | 'message'
   | 'system';
 
 export interface InternalNotification {
@@ -12,9 +15,9 @@ export interface InternalNotification {
   kind: NotificationKind;
   title: string;
   message: string;
-  
+
   createdAt: string;
   read: boolean;
-  
+
   audience: UserRole;
 }
