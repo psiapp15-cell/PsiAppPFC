@@ -71,3 +71,20 @@ Registro das decisões da integração front ↔ API. Contexto em [`proximos-pas
 | Login: seletor de perfil só no modo demonstração; nele, e-mail demo decide o perfil. Com a API o perfil vem da conta. | O seletor não tinha efeito com a API e, no modo demonstração, contradizia o e-mail digitado. |
 | Clique na notificação abre a tela relacionada (`utils/notificationTarget.ts`) e marca como lida. | RF-013: a notificação é o atalho para agir (ex.: nova solicitação → Solicitações). |
 
+## Retomada, etapa 3, item 1: sessão segura (13/12/2026)
+
+| Decisão | Motivo |
+|---------|--------|
+| Refresh token opaco (32 bytes aleatórios em base64url) em vez de JWT; o banco guarda só o SHA-256 na tabela `Session`. | Doc: "cookie httpOnly rotativo, salvo como hash". Com o valor aleatório de 256 bits, SHA-256 basta (não há senha para adivinhar) e permite buscar a sessão pelo hash. `JWT_REFRESH_SECRET` e `JWT_REFRESH_EXPIRES_IN` deixaram de ser lidos. |
+| Access token continua JWT de 15 min, no `localStorage`. | O item da etapa 3 pede tirar só o refresh do navegador. Levar o access para a memória (e renovar ao abrir a página) é melhoria possível depois. |
+| Cookie `psiapp_refresh`: `HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, `Secure` em produção. | Doc. Com `Path=/api/auth` o cookie só viaja para login, refresh e logout. `http://localhost:5173` → `http://localhost:3333` é o mesmo site para o navegador (a porta não conta), então `Strict` funciona no desenvolvimento. |
+| Rotação com família (`familyId`): cada renovação revoga a sessão atual (`ROTATED`) e cria a próxima. Cookie rotacionado que volta depois de 30 s revoga a família inteira (`REUSE_DETECTED`) e grava `SESSAO_REUTILIZADA` na auditoria. | Padrão de detecção de roubo de refresh token: se o original e a cópia forem usados, um deles é reapresentado e a sessão cai para os dois. |
+| Janela de 30 s com 409 `REFRESH_CONCORRENTE` (sem revogar) e nova tentativa no front após 300 ms. | Duas abas abertas podem renovar no mesmo instante com o mesmo cookie; sem a janela, o usuário seria deslogado por engano. |
+| A rotação usa `updateMany` com `revokedAt: null` dentro da transação. | Só uma renovação concorrente vence; a outra recebe 409 em vez de criar duas sessões. |
+| Validade de 7 dias renovada a cada rotação (janela deslizante). Limpeza na rotina de 5 min: apaga sessões vencidas há mais de 7 dias. | Mantém quem usa o sistema logado; guardar as revogadas por mais 7 dias deixa o reuso de um cookie antigo ainda detectável. |
+| `POST /auth/logout` público, idempotente e sempre 204; revoga a família do cookie. | O usuário precisa conseguir sair mesmo com o access vencido. |
+| Bloqueio de login (RNE-023): 5 erros seguidos → 15 min bloqueado, contador e data no próprio `User`; responde 429 `LOGIN_BLOQUEADO` com os minutos restantes; auditoria `LOGIN_BLOQUEADO`. Valores em `LOGIN_MAX_ATTEMPTS` e `LOGIN_LOCK_MINUTES`. | Doc pede bloqueio após 5 tentativas. **A duração de 15 min é suposição**: conferir no PDF v2.0 (RNE-023) e ajustar a variável se for outra. |
+| Limitação conhecida: e-mail inexistente nunca recebe 429, então insistir 5 vezes revela se a conta existe. | Bloquear e-mails inexistentes exigiria guardar tentativas por e-mail ou por IP. Fica para o throttler da etapa 6. |
+| CORS com `credentials: true`; `CORS_ORIGIN` aceita lista separada por vírgula; `*` em desenvolvimento vira "refletir a origem". Sem valor: `http://localhost:5173` em desenvolvimento e erro em produção. | Com credenciais o navegador recusa `Access-Control-Allow-Origin: *`. |
+| Deploy em domínios diferentes (ex.: Vercel + Render): preferir um proxy no front (`/api` → Render) para manter o mesmo site; alternativa é `COOKIE_SAMESITE=none` + `COOKIE_SECURE=true`. | `SameSite=Strict` não viaja entre `*.vercel.app` e `*.onrender.com`. A escolha depende da pergunta aberta sobre hospedagem. |
+| Front: `credentials: 'include'` em todas as chamadas; a chave antiga `psiapp-refresh` é apagada do `localStorage`; "Sair" não espera a API. | O cookie precisa ir e voltar; o refresh antigo da etapa 2 não vale mais e não deve ficar exposto; a tela de login abre na hora mesmo sem conexão. |

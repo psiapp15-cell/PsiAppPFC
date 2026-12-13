@@ -32,8 +32,8 @@ export interface AuthUser {
   tenantId: string;
 }
 
+/** O refresh token não vem no corpo: a API grava em cookie httpOnly (etapa 3). */
 export interface LoginResponse {
   user: AuthUser;
   accessToken: string;
-  refreshToken: string;
 }

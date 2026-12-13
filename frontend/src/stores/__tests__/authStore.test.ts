@@ -57,7 +57,7 @@ describe('authStore (etapa 2)', () => {
   it('sessão que não pode ser renovada desloga o usuário', async () => {
     const { apiRequest, saveSession } = await import('../../services/apiClient');
     useAuthStore.getState().login('patient');
-    saveSession({ accessToken: 'velho', refreshToken: 'vencido' });
+    saveSession({ accessToken: 'velho' });
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => new Response(JSON.stringify({ message: 'expirado' }), { status: 401 }))

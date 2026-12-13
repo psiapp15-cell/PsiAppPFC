@@ -184,6 +184,9 @@ O host `binaries.prisma.sh` está bloqueado aqui, então o motor do Prisma não 
 
 ### Etapa 3: remodelagem de domínio prevista na documentação
 
+> Item 1 (sessão segura: refresh em cookie httpOnly com rotação e hash, logout no servidor, bloqueio de login RNE-023) concluído em 13/12/2026. Detalhes em [`decisões.md`](decisões.md).
+
+- ~~Sessão segura (movida da etapa 2).~~ Feito.
 - Tenants PÚBLICO/AUTÔNOMO/CLÍNICA; dados do atendimento herdam o tenant do psicólogo.
 - Perfil profissional completo e regra de perfil completo (RNE-017).
 - Disponibilidade semanal, bloqueios e cálculo de horários livres; consulta com `inicio`/`fim`.

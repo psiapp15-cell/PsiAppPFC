@@ -106,3 +106,26 @@ Os três problemas relatados aconteceram com o front no **modo demonstração** 
 - Notificações simuladas com data legível (`01/06`, antes `2026-06-01`); busca do cabeçalho só aparece em telas largas (o cabeçalho passava da largura da tela em 1400 px).
 
 **Testes:** 261 passando (95 front + 166 back).
+
+## Dezembro/2026: Retomada (etapa 3, item 1), sessão segura
+
+Base: branch `retomada-etapa2` (commit `fb3bbd0`). Em 13/12/2026 a `master` do GitHub ainda estava no commit de 01/06/2026; a etapa 2 estava só na branch e no PR #1.
+
+**Backend**
+
+- Tabela `Session` (migration `20261213180000_etapa3_sessao_segura`): refresh token aleatório de 256 bits, só o hash SHA-256 no banco, família de sessões, validade de 7 dias, motivo da revogação (`ROTATED`, `LOGOUT`, `REUSE_DETECTED`).
+- `POST /auth/login` devolve `{ user, accessToken }` e grava o cookie `psiapp_refresh` (`HttpOnly`, `SameSite=Strict`, `Path=/api/auth`, `Secure` em produção).
+- `POST /auth/refresh` lê o cookie, rotaciona a sessão e troca o cookie. Duas abas ao mesmo tempo → 409 `REFRESH_CONCORRENTE` sem revogar; cookie antigo depois de 30 s → 401 `REFRESH_REUTILIZADO`, família revogada e auditoria `SESSAO_REUTILIZADA`.
+- `POST /auth/logout` (204) revoga no servidor e apaga o cookie.
+- Bloqueio de login (RNE-023): 5 senhas erradas seguidas → 429 `LOGIN_BLOQUEADO` por 15 min, com auditoria. Colunas `failedLoginAttempts` e `lockedUntil` em `User`.
+- CORS com credenciais (`CORS_ORIGIN` aceita lista); `cookie-parser`; limpeza de sessões vencidas na rotina de 5 min.
+- Variáveis novas: `SESSION_TTL_DAYS`, `COOKIE_SECURE`, `COOKIE_SAMESITE`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_LOCK_MINUTES`. Saíram `JWT_REFRESH_SECRET` e `JWT_REFRESH_EXPIRES_IN` (o refresh não é mais JWT).
+
+**Frontend**
+
+- `apiClient` com `credentials: 'include'`, sem refresh no `localStorage` (a chave antiga `psiapp-refresh` é apagada), renovação pelo cookie e nova tentativa quando outra aba renovou junto.
+- "Sair" chama `POST /auth/logout`; a tela de login abre sem esperar a API.
+- O aviso de conta bloqueada aparece no login com os minutos restantes.
+
+**Testes:** 298 passando (103 front + 195 back); `test:neon` 53/53 num PostgreSQL 16 local; roteiro no Chrome 11/11 (ver [`testes-de-automacao.md`](testes-de-automacao.md)).
+

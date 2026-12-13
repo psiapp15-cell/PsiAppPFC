@@ -1,6 +1,7 @@
 import { expireOverdue } from '../modules/appointments/service';
+import { purgeExpiredSessions } from '../modules/auth/session';
 
-/** RNE-014: a rotina de expiração roda a cada 5 minutos (doc RF-025). */
+/** RNE-014: a rotina de expiração roda a cada 5 minutos (doc RF-025). Também limpa sessões vencidas. */
 export const EXPIRATION_INTERVAL_MS = 5 * 60 * 1000;
 
 /**
@@ -18,6 +19,12 @@ export function startExpirationJob(intervalMs = EXPIRATION_INTERVAL_MS): () => v
       if (count > 0) console.log(`[rotina] ${count} solicitação(ões) expirada(s).`);
     } catch (e) {
       console.error('[rotina] falha ao expirar solicitações:', e instanceof Error ? e.message : e);
+    }
+    // Etapa 3: limpa sessões vencidas há mais de SESSION_TTL_DAYS.
+    try {
+      await purgeExpiredSessions();
+    } catch (e) {
+      console.error('[rotina] falha ao limpar sessões:', e instanceof Error ? e.message : e);
     } finally {
       running = false;
     }

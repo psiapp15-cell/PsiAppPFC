@@ -32,6 +32,7 @@ const MODELS = [
   'message',
   'notification',
   'auditLog',
+  'session',
 ] as const;
 
 export type ModelMock = Record<(typeof METHODS)[number], Mock>;

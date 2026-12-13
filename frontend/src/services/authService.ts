@@ -33,7 +33,6 @@ export async function login(input: LoginRequest): Promise<LoginResponse> {
     return delay({
       user: mockAuthUser('patient'),
       accessToken: 'mock-access-token',
-      refreshToken: 'mock-refresh-token',
     });
   }
   const res = await apiRequest<LoginResponse>('/auth/login', {
@@ -41,12 +40,8 @@ export async function login(input: LoginRequest): Promise<LoginResponse> {
     body: input,
     auth: false,
   });
-  // Guarda os dois tokens: o refresh permite renovar a sessão ao receber 401.
-  saveSession({
-    accessToken: res.accessToken,
-    refreshToken: res.refreshToken,
-    tenantId: res.user.tenantId,
-  });
+  // Só o access fica no navegador; o refresh veio no cookie httpOnly.
+  saveSession({ accessToken: res.accessToken, tenantId: res.user.tenantId });
   return res;
 }
 
@@ -80,6 +75,17 @@ export async function me(): Promise<AuthUser> {
   return apiRequest<AuthUser>('/auth/me');
 }
 
-export function logout(): void {
+/**
+ * Sai: limpa a sessão local na hora e pede à API para revogar a sessão e apagar
+ * o cookie. Sem conexão a saída local continua valendo; a sessão no servidor
+ * vence sozinha (SESSION_TTL_DAYS).
+ */
+export async function logout(): Promise<void> {
   clearSession();
+  if (USE_MOCKS) return;
+  try {
+    await apiRequest<void>('/auth/logout', { method: 'POST', auth: false });
+  } catch {
+    // ignora: o usuário já saiu localmente.
+  }
 }

@@ -2,8 +2,15 @@ import { prisma } from '../../shared/prisma/prismaClient';
 import { AppError, ErrorCodes } from '../../shared/errors/AppError';
 import { env } from '../../config/env';
 import { comparePassword, hashPassword } from '../../shared/utils/password';
-import { signAccessToken, signRefreshToken, verifyRefreshToken } from '../../shared/utils/jwt';
+import { signAccessToken } from '../../shared/utils/jwt';
 import type { LoginInput, RegisterInput } from './schemas';
+import {
+  auditSecurityEvent,
+  createSession,
+  revokeSession,
+  rotateSession,
+  type SessionMeta,
+} from './session';
 
 const publicUserSelect = {
   id: true,
@@ -86,7 +93,55 @@ export async function me(tenantId: string, userId: string) {
   return user;
 }
 
-export async function login(input: LoginInput) {
+/** 429 com o tempo que falta, em minutos (arredondado para cima). */
+function lockedError(lockedUntil: Date, now: Date): AppError {
+  const seconds = Math.max(1, Math.ceil((lockedUntil.getTime() - now.getTime()) / 1000));
+  const minutes = Math.ceil(seconds / 60);
+  return new AppError(
+    429,
+    `Muitas tentativas de login. Tente novamente em ${minutes} minuto${minutes > 1 ? 's' : ''}.`,
+    { code: ErrorCodes.LOGIN_BLOQUEADO, details: { retryAfterSeconds: seconds } }
+  );
+}
+
+/**
+ * RNE-023: conta mais uma tentativa errada. Ao chegar em LOGIN_MAX_ATTEMPTS a
+ * conta fica bloqueada por LOGIN_LOCK_MINUTES e o contador volta a zero.
+ * Devolve o erro a lançar (401 comum ou 429 se acabou de bloquear).
+ */
+async function registerFailedLogin(
+  user: { id: string; tenantId: string },
+  now: Date
+): Promise<AppError> {
+  const updated = await prisma.user.update({
+    where: { id: user.id },
+    data: { failedLoginAttempts: { increment: 1 } },
+    select: { failedLoginAttempts: true },
+  });
+  if ((updated?.failedLoginAttempts ?? 0) < env.LOGIN_MAX_ATTEMPTS) {
+    return new AppError(401, INVALID_CREDENTIALS, { code: ErrorCodes.CREDENCIAIS_INVALIDAS });
+  }
+  const lockedUntil = new Date(now.getTime() + env.LOGIN_LOCK_MINUTES * 60_000);
+  await prisma.user.update({
+    where: { id: user.id },
+    data: { failedLoginAttempts: 0, lockedUntil },
+  });
+  await auditSecurityEvent({
+    tenantId: user.tenantId,
+    userId: user.id,
+    action: 'LOGIN_BLOQUEADO',
+    entity: 'User',
+    entityId: user.id,
+    metadata: { lockedUntil: lockedUntil.toISOString(), attempts: env.LOGIN_MAX_ATTEMPTS },
+  });
+  return lockedError(lockedUntil, now);
+}
+
+/**
+ * Login (RF-002). Devolve o refresh token só para o controller colocar no
+ * cookie httpOnly; ele nunca vai no corpo da resposta.
+ */
+export async function login(input: LoginInput, meta: SessionMeta = {}, now = new Date()) {
   // O e-mail é único por tenant. Sem tenantId informado, só seguimos quando
   // existe exatamente um usuário com o e-mail; caso contrário a resposta é a
   // mesma de credencial inválida, para não revelar quais e-mails existem.
@@ -99,11 +154,24 @@ export async function login(input: LoginInput) {
   }
   const user = candidates[0];
 
-  const ok = await comparePassword(input.password, user.passwordHash);
-  if (!ok) {
-    throw new AppError(401, INVALID_CREDENTIALS, { code: ErrorCodes.CREDENCIAIS_INVALIDAS });
+  // Conta bloqueada: recusa sem nem conferir a senha (RNE-023).
+  if (user.lockedUntil && user.lockedUntil > now) {
+    throw lockedError(user.lockedUntil, now);
   }
 
+  const ok = await comparePassword(input.password, user.passwordHash);
+  if (!ok) {
+    throw await registerFailedLogin(user, now);
+  }
+
+  if (user.failedLoginAttempts > 0 || user.lockedUntil) {
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { failedLoginAttempts: 0, lockedUntil: null },
+    });
+  }
+
+  const session = await createSession(user, meta, { now });
   const payload = { sub: user.id, role: user.role, tenantId: user.tenantId };
   return {
     user: {
@@ -114,31 +182,31 @@ export async function login(input: LoginInput) {
       tenantId: user.tenantId,
     },
     accessToken: signAccessToken(payload),
-    refreshToken: signRefreshToken(payload),
+    refreshToken: session.refreshToken,
+    refreshExpiresAt: session.expiresAt,
   };
 }
 
-export async function refresh(refreshToken: string) {
-  let payload;
-  try {
-    payload = verifyRefreshToken(refreshToken);
-  } catch {
-    throw new AppError(401, 'Refresh token inválido ou expirado.', { code: ErrorCodes.TOKEN_INVALIDO });
+/**
+ * Renovação (rotação). Papel e tenant vêm do banco: mudança de papel passa a
+ * valer na próxima renovação e usuário removido perde as sessões (cascade).
+ */
+export async function refresh(refreshToken: string | undefined, meta: SessionMeta = {}, now = new Date()) {
+  if (!refreshToken) {
+    throw new AppError(401, 'Sessão não encontrada. Entre novamente.', {
+      code: ErrorCodes.TOKEN_INVALIDO,
+    });
   }
-
-  // Papel e tenant vêm do banco: usuário removido não renova sessão e mudança
-  // de papel passa a valer no próximo refresh.
-  const user = await prisma.user.findFirst({
-    where: { id: payload.sub, tenantId: payload.tenantId },
-    select: { id: true, role: true, tenantId: true },
-  });
-  if (!user) {
-    throw new AppError(401, 'Refresh token inválido ou expirado.', { code: ErrorCodes.TOKEN_INVALIDO });
-  }
-
-  const next = { sub: user.id, role: user.role, tenantId: user.tenantId };
+  const rotated = await rotateSession(refreshToken, meta, now);
+  const { user } = rotated;
   return {
-    accessToken: signAccessToken(next),
-    refreshToken: signRefreshToken(next),
+    accessToken: signAccessToken({ sub: user.id, role: user.role, tenantId: user.tenantId }),
+    refreshToken: rotated.refreshToken,
+    refreshExpiresAt: rotated.expiresAt,
   };
+}
+
+/** Logout no servidor: revoga a sessão do cookie (idempotente). */
+export async function logout(refreshToken: string | undefined): Promise<void> {
+  await revokeSession(refreshToken);
 }

@@ -1,32 +1,24 @@
 import { describe, it, expect } from 'vitest';
 import jwt from 'jsonwebtoken';
-import {
-  signAccessToken,
-  signRefreshToken,
-  verifyAccessToken,
-  verifyRefreshToken,
-} from '../src/shared/utils/jwt';
-import { env, envSchema } from '../src/config/env';
+import { signAccessToken, verifyAccessToken } from '../src/shared/utils/jwt';
+import { corsOrigin, env, envSchema } from '../src/config/env';
 
 const identity = { sub: 'u1', role: 'PATIENT', tenantId: 't1' };
 
 describe('tokens tipados', () => {
-  it('access só é aceito como access', () => {
+  it('access é aceito como access', () => {
     const token = signAccessToken(identity);
     expect(verifyAccessToken(token)).toEqual(identity);
-    expect(() => verifyRefreshToken(token)).toThrow();
   });
 
-  it('refresh só é aceito como refresh', () => {
-    const token = signRefreshToken(identity);
-    expect(verifyRefreshToken(token)).toEqual(identity);
-    expect(() => verifyAccessToken(token)).toThrow();
+  it('refresh JWT antigo (typ refresh, etapa 2) é recusado como access', () => {
+    const legacy = jwt.sign({ ...identity, typ: 'refresh' }, env.JWT_SECRET, { expiresIn: '7d' });
+    expect(() => verifyAccessToken(legacy)).toThrow();
   });
 
   it('token antigo, sem o claim typ, é recusado', () => {
     const legacy = jwt.sign(identity, env.JWT_SECRET, { expiresIn: '7d' });
     expect(() => verifyAccessToken(legacy)).toThrow();
-    expect(() => verifyRefreshToken(legacy)).toThrow();
   });
 });
 
@@ -44,10 +36,21 @@ describe('variáveis de ambiente em produção', () => {
     const r = envSchema.safeParse({
       NODE_ENV: 'production',
       JWT_SECRET: strong,
-      JWT_REFRESH_SECRET: strong + 'y',
       CORS_ORIGIN: 'https://psiapp.example',
     });
     expect(r.success).toBe(true);
+    // Em produção o cookie de sessão é Secure por padrão.
+    expect(r.success && r.data.COOKIE_SECURE).toBe(true);
+  });
+
+  it('recusa cookie sem Secure em produção', () => {
+    const r = envSchema.safeParse({
+      NODE_ENV: 'production',
+      JWT_SECRET: strong,
+      CORS_ORIGIN: 'https://psiapp.example',
+      COOKIE_SECURE: 'false',
+    });
+    expect(r.success).toBe(false);
   });
 
   it('em desenvolvimento os valores padrão continuam valendo', () => {
@@ -55,10 +58,41 @@ describe('variáveis de ambiente em produção', () => {
   });
 });
 
-describe('variáveis opcionais vazias', () => {
-  it('JWT_REFRESH_SECRET vazio (como no .env.example) é tratado como ausente', () => {
-    const r = envSchema.safeParse({ NODE_ENV: 'development', JWT_REFRESH_SECRET: '' });
+describe('sessão e CORS (etapa 3)', () => {
+  it('padrões de desenvolvimento: cookie sem Secure, SameSite strict, 5 tentativas, 15 min', () => {
+    const r = envSchema.parse({ NODE_ENV: 'development' });
+    expect(r.COOKIE_SECURE).toBe(false);
+    expect(r.COOKIE_SAMESITE).toBe('strict');
+    expect(r.LOGIN_MAX_ATTEMPTS).toBe(5);
+    expect(r.LOGIN_LOCK_MINUTES).toBe(15);
+    expect(r.SESSION_TTL_DAYS).toBe(7);
+    expect(r.CORS_ORIGIN).toBe('http://localhost:5173');
+  });
+
+  it('SameSite=None exige Secure', () => {
+    expect(envSchema.safeParse({ NODE_ENV: 'development', COOKIE_SAMESITE: 'none' }).success).toBe(false);
+    expect(
+      envSchema.safeParse({ NODE_ENV: 'development', COOKIE_SAMESITE: 'none', COOKIE_SECURE: 'true' })
+        .success
+    ).toBe(true);
+  });
+
+  it('CORS com credenciais: "*" vira reflexo da origem; lista separada por vírgula', () => {
+    expect(corsOrigin('*')).toBe(true);
+    expect(corsOrigin('http://localhost:5173, https://psiapp.example')).toEqual([
+      'http://localhost:5173',
+      'https://psiapp.example',
+    ]);
+  });
+});
+
+describe('variáveis antigas', () => {
+  it('JWT_REFRESH_SECRET e JWT_REFRESH_EXPIRES_IN (etapa 2) não quebram o .env de quem já tinha', () => {
+    const r = envSchema.safeParse({
+      NODE_ENV: 'development',
+      JWT_REFRESH_SECRET: '',
+      JWT_REFRESH_EXPIRES_IN: '7d',
+    });
     expect(r.success).toBe(true);
-    expect(r.success && r.data.JWT_REFRESH_SECRET).toBeUndefined();
   });
 });

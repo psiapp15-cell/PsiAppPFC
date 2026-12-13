@@ -104,7 +104,8 @@ export const useAuthStore = create<AuthState>()(
         return role;
       },
       logout: () => {
-        authService.logout();
+        // Não espera a API: a tela de login abre na hora (etapa 3: logout no servidor).
+        void authService.logout();
         queryClient.clear();
         set({ user: null, isAuthenticated: false });
       },

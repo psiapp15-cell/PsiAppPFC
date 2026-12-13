@@ -9,9 +9,10 @@
 const base = process.env.API_BASE ?? 'http://localhost:3333';
 const PASSWORD = '123456';
 
-async function req(method, path, body, token) {
+async function req(method, path, body, token, cookie) {
   const headers = { 'Content-Type': 'application/json' };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (cookie) headers.Cookie = cookie;
   const res = await fetch(`${base}${path}`, {
     method,
     headers,
@@ -38,10 +39,18 @@ function section(title) {
   console.log(`\n--- ${title} ---`);
 }
 
+/** Cookie de sessão gravado pela resposta (etapa 3), ex.: "psiapp_refresh=abc". */
+function sessionCookie(res) {
+  const raw = (res.headers.getSetCookie?.() ?? []).find((c) => c.startsWith('psiapp_refresh='));
+  return { raw, pair: raw?.split(';')[0] };
+}
+
 async function login(email, password = PASSWORD) {
   const res = await req('POST', '/api/auth/login', { email, password });
-  return { res, token: res.json?.accessToken, refreshToken: res.json?.refreshToken, user: res.json?.user };
+  return { res, token: res.json?.accessToken, cookie: sessionCookie(res), user: res.json?.user };
 }
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** Dia local (São Paulo) daqui a `days` dias, AAAA-MM-DD. */
 function localDay(days) {
@@ -75,21 +84,70 @@ try {
     `${bad.json?.error} / ${bad.json?.code}`
   );
 
-  const refreshAsAccess = await req('GET', '/api/auth/me', null, pat.refreshToken);
-  ok('refresh token como access → 401', refreshAsAccess.status === 401, `status ${refreshAsAccess.status}`);
-
-  const renewed = await req('POST', '/api/auth/refresh', { refreshToken: pat.refreshToken });
-  const meRenewed = await req('GET', '/api/auth/me', null, renewed.json?.accessToken);
+  section('Sessão segura (etapa 3)');
+  const sess = await login('camila.souza@email.com');
+  ok('login não devolve refreshToken no corpo', sess.res.status === 200 && sess.res.json?.refreshToken === undefined);
   ok(
-    'POST /api/auth/refresh devolve tokens novos que funcionam',
-    renewed.status === 200 && meRenewed.status === 200,
-    `refresh ${renewed.status}, me ${meRenewed.status}`
+    'login grava cookie httpOnly, SameSite=Strict, Path=/api/auth',
+    !!sess.cookie.raw && /HttpOnly/i.test(sess.cookie.raw) && /SameSite=Strict/i.test(sess.cookie.raw) && /Path=\/api\/auth/.test(sess.cookie.raw),
+    sess.cookie.raw?.replace(/=[^;]+/, '=…')
+  );
+
+  const cookieAsAccess = await req('GET', '/api/auth/me', null, sess.cookie.pair?.split('=')[1]);
+  ok('valor do cookie como access → 401', cookieAsAccess.status === 401, `status ${cookieAsAccess.status}`);
+
+  const noCookie = await req('POST', '/api/auth/refresh');
+  ok('refresh sem cookie → 401', noCookie.status === 401, `status ${noCookie.status}`);
+
+  const rotated = await req('POST', '/api/auth/refresh', null, null, sess.cookie.pair);
+  const rotatedCookie = sessionCookie(rotated);
+  const meRotated = await req('GET', '/api/auth/me', null, rotated.json?.accessToken);
+  ok(
+    'refresh com cookie → access novo que funciona + cookie novo (rotação)',
+    rotated.status === 200 && meRotated.status === 200 && !!rotatedCookie.pair && rotatedCookie.pair !== sess.cookie.pair,
+    `refresh ${rotated.status}, me ${meRotated.status}`
+  );
+
+  const concurrent = await req('POST', '/api/auth/refresh', null, null, sess.cookie.pair);
+  ok(
+    'cookie antigo logo depois (outra aba) → 409 REFRESH_CONCORRENTE',
+    concurrent.status === 409 && concurrent.json?.code === 'REFRESH_CONCORRENTE',
+    `status ${concurrent.status} ${concurrent.json?.code ?? ''}`
+  );
+
+  console.log('  aguardando 31 s (janela de tolerância da rotação)...');
+  await sleep(31_000);
+  const reused = await req('POST', '/api/auth/refresh', null, null, sess.cookie.pair);
+  ok(
+    'cookie antigo depois da janela → 401 REFRESH_REUTILIZADO',
+    reused.status === 401 && reused.json?.code === 'REFRESH_REUTILIZADO',
+    `status ${reused.status} ${reused.json?.code ?? ''}`
+  );
+  const familyGone = await req('POST', '/api/auth/refresh', null, null, rotatedCookie.pair);
+  ok('reuso revoga a família: o cookie mais novo também cai → 401', familyGone.status === 401, `status ${familyGone.status}`);
+
+  const sess2 = await login('camila.souza@email.com');
+  const out = await req('POST', '/api/auth/logout', null, null, sess2.cookie.pair);
+  const cleared = sessionCookie(out).raw ?? '';
+  ok('POST /api/auth/logout → 204 e apaga o cookie', out.status === 204 && /Expires=Thu, 01 Jan 1970/.test(cleared), `status ${out.status}`);
+  const afterLogout = await req('POST', '/api/auth/refresh', null, null, sess2.cookie.pair);
+  ok('depois do logout o cookie não renova mais → 401', afterLogout.status === 401, `status ${afterLogout.status}`);
+
+  const preflight = await fetch(`${base}/api/auth/refresh`, {
+    method: 'OPTIONS',
+    headers: { Origin: 'http://localhost:5173', 'Access-Control-Request-Method': 'POST' },
+  });
+  ok(
+    'CORS libera o front com credenciais',
+    preflight.headers.get('access-control-allow-origin') === 'http://localhost:5173' &&
+      preflight.headers.get('access-control-allow-credentials') === 'true',
+    `${preflight.headers.get('access-control-allow-origin')} / ${preflight.headers.get('access-control-allow-credentials')}`
   );
 
   section('Cadastro (front)');
-  const email = `etapa2.teste+${Date.now()}@psiapp.dev`;
+  const email = `etapa3.teste+${Date.now()}@psiapp.dev`;
   const reg = await req('POST', '/api/auth/register', {
-    name: 'Paciente Teste Etapa 2',
+    name: 'Paciente Teste Etapa 3',
     email,
     password: 'senha1234',
     role: 'PATIENT',
@@ -98,6 +156,17 @@ try {
   ok('POST /api/auth/register sem tenantId (tenant público) → 201', reg.status === 201, `status ${reg.status}`);
   const regLogin = await login(email, 'senha1234');
   ok('novo paciente consegue entrar', regLogin.res.status === 200, `status ${regLogin.res.status}`);
+
+  // RNE-023: só o paciente criado nesta execução é bloqueado (nunca as contas demo).
+  const wrong = [];
+  for (let i = 0; i < 5; i += 1) wrong.push((await login(email, 'senhaErrada1')).res);
+  ok(
+    '4 senhas erradas → 401; a 5ª → 429 LOGIN_BLOQUEADO',
+    wrong.slice(0, 4).every((r) => r.status === 401) && wrong[4].status === 429 && wrong[4].json?.code === 'LOGIN_BLOQUEADO',
+    wrong.map((r) => r.status).join(',')
+  );
+  const lockedRight = await login(email, 'senha1234');
+  ok('conta bloqueada recusa até a senha certa → 429', lockedRight.res.status === 429, `status ${lockedRight.res.status}`);
   const dupReg = await req('POST', '/api/auth/register', {
     name: 'Repetido',
     email,
