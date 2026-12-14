@@ -54,7 +54,8 @@ Paciente / Psicólogo
 ## Segurança
 
 - Senhas: bcrypt
-- Sessão: JWT access (15 min) + refresh (7 dias, stateless); o `apiClient` renova sozinho ao receber 401 (cookie httpOnly previsto na etapa 3)
+- Sessão (etapa 3): JWT access (15 min) + refresh opaco em cookie `HttpOnly`/`SameSite=Strict` (7 dias), guardado como hash na tabela `Session`, com rotação a cada uso, detecção de reuso e logout no servidor; o `apiClient` renova sozinho ao receber 401
+- Login: bloqueio de 15 min após 5 senhas erradas (RNE-023)
 - RBAC: `PATIENT`, `PSYCHOLOGIST`, `ADMIN`
 - Prontuário: API retorna **501** até requisitos clínicos/auditoria
 

@@ -49,4 +49,11 @@ Stack: React, TypeScript, Vite, Mantine UI, Zustand, TanStack Query.
 - Ajustes pós-teste: modo demonstração visível (aviso, selo, console), seletor de perfil só no modo demonstração, mensagens simuladas por perfil, clique na notificação abre a tela relacionada (`utils/notificationTarget.ts`).
 - Testes: 95 (eram 23).
 
+## Dezembro/2026: Retomada, etapa 3 (sessão segura)
+
+- `apiClient`: `credentials: 'include'` em todas as chamadas; o refresh fica só no cookie httpOnly da API (a chave `psiapp-refresh` do `localStorage` é apagada); renovação em `POST /auth/refresh` sem corpo; 409 (outra aba renovou junto) → espera 300 ms e tenta de novo.
+- `authService.logout()` limpa a sessão local e chama `POST /auth/logout`; `LoginResponse` sem `refreshToken`.
+- Login mostra a mensagem de conta bloqueada (429 `LOGIN_BLOQUEADO`) com os minutos restantes.
+- Testes: 103 (eram 95).
+
 Arquitetura geral: [`../../docs/arquitetura.md`](../../docs/arquitetura.md).

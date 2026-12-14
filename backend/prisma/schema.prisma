@@ -38,6 +38,13 @@ enum NotificationType {
   NEW_MESSAGE
 }
 
+// Etapa 3 (migration 20261213180000): motivo de encerramento da sessão.
+enum SessionRevokeReason {
+  ROTATED
+  LOGOUT
+  REUSE_DETECTED
+}
+
 enum TherapeuticBondStatus {
   PENDING
   ACTIVE
@@ -62,17 +69,21 @@ model Tenant {
   messages             Message[]
   notifications        Notification[]
   auditLogs            AuditLog[]
+  sessions             Session[]
 }
 
 model User {
-  id           String   @id @default(cuid())
-  tenantId     String
-  name         String
-  email        String
-  passwordHash String
-  role         UserRole @default(PATIENT)
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                  String    @id @default(cuid())
+  tenantId            String
+  name                String
+  email               String
+  passwordHash        String
+  role                UserRole  @default(PATIENT)
+  // Etapa 3 (RNE-023): bloqueio temporário após tentativas de login erradas.
+  failedLoginAttempts Int       @default(0)
+  lockedUntil         DateTime?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
 
   tenant              Tenant               @relation(fields: [tenantId], references: [id])
   patientProfile      PatientProfile?
@@ -81,6 +92,7 @@ model User {
   sentMessages        Message[]            @relation("MessageSender")
   receivedMessages    Message[]            @relation("MessageRecipient")
   auditLogs           AuditLog[]
+  sessions            Session[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -147,25 +159,25 @@ model Availability {
 }
 
 model Appointment {
-  id             String            @id @default(cuid())
-  tenantId       String
-  patientId      String
-  psychologistId String
-  availabilityId String?
-  status         AppointmentStatus @default(PENDENTE)
+  id                  String            @id @default(cuid())
+  tenantId            String
+  patientId           String
+  psychologistId      String
+  availabilityId      String?
+  status              AppointmentStatus @default(PENDENTE)
   /// Início da consulta em UTC (data + hora local do horário).
-  scheduledAt    DateTime
-  notes          String?
+  scheduledAt         DateTime
+  notes               String?
   /// Data do aceite ou da recusa pelo psicólogo (doc: respondida_em).
-  respondedAt    DateTime?
+  respondedAt         DateTime?
   /// Motivo informado na última mudança de status (doc: motivo_status).
-  statusReason   String?
+  statusReason        String?
   /// Cancelamento com menos de 24 h de antecedência (RNE-015).
-  lateCancellation Boolean         @default(false)
+  lateCancellation    Boolean           @default(false)
   /// Consulta original quando esta é um pedido de reagendamento (doc: consulta_origem_id, RNE-016).
   originAppointmentId String?
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
 
   tenant       Tenant              @relation(fields: [tenantId], references: [id])
   patient      PatientProfile      @relation(fields: [patientId], references: [id])
@@ -272,4 +284,29 @@ model AuditLog {
   user   User?  @relation(fields: [userId], references: [id])
 
   @@index([tenantId])
+}
+
+/// Sessão de login (RF-002, etapa 3). O refresh token é opaco, vai só em cookie
+/// httpOnly e o banco guarda apenas o hash SHA-256. Cada renovação revoga a
+/// sessão atual e cria outra na mesma família (rotação); reapresentar um token
+/// já rotacionado revoga a família inteira (suspeita de roubo).
+model Session {
+  id            String               @id @default(cuid())
+  tenantId      String
+  userId        String
+  familyId      String
+  tokenHash     String               @unique
+  expiresAt     DateTime
+  revokedAt     DateTime?
+  revokedReason SessionRevokeReason?
+  userAgent     String?
+  createdAt     DateTime             @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([familyId])
+  @@index([expiresAt])
 }

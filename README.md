@@ -23,15 +23,15 @@ Regra central: toda consulta nasce **PENDENTE** até o psicólogo aceitar (**CON
 
 Diagrama: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/decisões.md`](docs/decisões.md).
 
-## Status do projeto (retomada, etapa 2 — 13/12/2026)
+## Status do projeto (retomada, etapa 3 em andamento, 13/12/2026)
 
 | Área | Situação |
 |------|----------|
 | UI paciente + psicólogo | Completa; funciona em modo mock e com a API real |
 | Modo **mock** (`VITE_USE_MOCKS=true`) | Demonstração sem rede |
-| Modo **API real** | Cadastro, login com renovação automática, busca paginada com filtros no servidor, solicitação, aceite/recusa, cancelamento, reagendamento, desfecho, disponibilidade, notificações (sino) e mensagens |
+| Modo **API real** | Cadastro, login com sessão segura (cookie httpOnly com rotação, logout no servidor, bloqueio após 5 tentativas), busca paginada com filtros no servidor, solicitação, aceite/recusa, cancelamento, reagendamento, desfecho, disponibilidade, notificações (sino) e mensagens |
 | Backend NestJS + Prisma | JWT tipado, RBAC com verificação de dono, ciclo de consulta completo (8 status), formato único de erro |
-| Neon | Configurado. **Aplicar a migration `20261213120000`** (`npx prisma migrate deploy`) |
+| Neon | Configurado. **Aplicar a migration `20261213180000`** (`npx prisma migrate deploy`) |
 | Prontuário | Bloqueado na API (501) |
 
 Diagnóstico, divergências com a documentação v2.0 e plano por etapas: [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) · andamento: [`docs/proximos-passos.md`](docs/proximos-passos.md).
@@ -58,7 +58,7 @@ npm install
 copy .env.example .env
 # Preencha DATABASE_URL (pooler) e DIRECT_URL (host direto) — Neon Console
 npm run prisma:generate
-npx prisma migrate deploy  # aplica as migrations pendentes (inclui 20261213120000)
+npx prisma migrate deploy  # aplica as migrations pendentes (inclui 20261213180000)
 npm run prisma:seed        # horários sempre no futuro
 npm run dev
 ```
@@ -89,9 +89,9 @@ Rotas-chave para a banca: `/register` · `/patient/search` · `/patient/psycholo
 
 ```bash
 npm install          # raiz — dependências dos scripts de teste
-npm run test:all     # 261 testes (95 front + 166 back), sem banco
+npm run test:all     # 298 testes (103 front + 195 back), sem banco
 
-cd backend && npm run test:neon   # 42 verificações HTTP com banco real (backend rodando)
+cd backend && npm run test:neon   # 53 verificações HTTP com banco real (backend rodando; ~35 s)
 ```
 
 ## Variáveis de ambiente
@@ -111,3 +111,4 @@ Ver `frontend/.env.example` e `backend/.env.example`. **Nunca** commite `.env` c
 | [`docs/proximos-passos.md`](docs/proximos-passos.md) | Andamento das etapas |
 | [`docs/testes-de-automacao.md`](docs/testes-de-automacao.md) | Suíte automatizada |
 | [`docs/etapa2-como-testar.md`](docs/etapa2-como-testar.md) | Passo a passo para validar a etapa 2 (Windows) |
+| [`docs/etapa3-como-testar.md`](docs/etapa3-como-testar.md) | Passo a passo para validar a etapa 3 (sessão segura, Windows) |

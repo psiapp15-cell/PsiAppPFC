@@ -5,11 +5,11 @@ Implementação: **NestJS** · validação **Zod** · auth **JWT** · papéis **
 
 Health check (fora do prefixo): `GET http://localhost:3333/health`
 
-Atualizado em 13/12/2026 (retomada, etapa 2). Contratos alvo da doc v2.0 (seção 22.4) ainda não implementados estão em [`proximos-passos.md`](proximos-passos.md).
+Atualizado em 13/12/2026 (retomada, etapa 3, item 1: sessão segura). Contratos alvo da doc v2.0 (seção 22.4) ainda não implementados estão em [`proximos-passos.md`](proximos-passos.md).
 
 ## Convenções
 
-- Auth: header `Authorization: Bearer <accessToken>`. Só access token é aceito aqui; o refresh token só vale em `/auth/refresh`.
+- Auth: header `Authorization: Bearer <accessToken>` (JWT de 15 min com `typ: access`). O refresh token não é JWT e só existe no cookie `psiapp_refresh` (ver "Sessão").
 - Multi-tenant: `tenantId` vem do JWT (header `x-tenant-id` só em rotas públicas).
 - Papéis: `PATIENT`, `PSYCHOLOGIST`, `ADMIN`.
 - Paciente e psicólogo de uma operação **sempre** vêm do token, nunca do corpo.
@@ -61,14 +61,33 @@ Body (campos não declarados são recusados):
 Cria usuário e perfil (paciente ou psicólogo) na mesma operação. `ADMIN` não pode ser autoatribuído (400).  
 Resposta 201: `{ id, name, email, role, tenantId }` · 400 `VALIDACAO` (com `details.fieldErrors`) · 400 `TENANT_INVALIDO` · 409 `EMAIL_JA_CADASTRADO`.
 
+### Sessão (etapa 3): cookie de renovação
+
+- O **refresh token não aparece em nenhum corpo de resposta**. Ele vai no cookie `psiapp_refresh`: `HttpOnly`, `SameSite=Strict` (configurável em `COOKIE_SAMESITE`), `Secure` em produção (`COOKIE_SECURE`), `Path=/api/auth`, validade de 7 dias (`SESSION_TTL_DAYS`).
+- O valor é aleatório (256 bits). O banco guarda só o hash SHA-256 na tabela `Session`.
+- Cada `POST /auth/refresh` troca o cookie (rotação). O cookie anterior deixa de valer.
+- O front precisa enviar `credentials: 'include'`; a API responde com `Access-Control-Allow-Credentials: true` para as origens de `CORS_ORIGIN` (lista separada por vírgula).
+
 ### POST /auth/login · público
-Body: `{ email, password, tenantId? }` · Resposta **200**: `{ user, accessToken, refreshToken }` · 401 `CREDENCIAIS_INVALIDAS` (também quando o e-mail existe em mais de um tenant e `tenantId` não foi informado).
+Body: `{ email, password, tenantId? }` · Resposta **200**: `{ user, accessToken }` + cookie `psiapp_refresh`.  
+401 `CREDENCIAIS_INVALIDAS` (também quando o e-mail existe em mais de um tenant e `tenantId` não foi informado).  
+429 `LOGIN_BLOQUEADO` (RNE-023): após 5 senhas erradas seguidas (`LOGIN_MAX_ATTEMPTS`) a conta fica bloqueada por 15 minutos (`LOGIN_LOCK_MINUTES`), até para a senha certa. `details.retryAfterSeconds` diz quanto falta; a mensagem já traz os minutos. Login certo zera o contador.
 
 ### GET /auth/me · autenticado
 
-### POST /auth/refresh · público
-Body: `{ refreshToken }` · Resposta 200: `{ accessToken, refreshToken }` · 401 `TOKEN_INVALIDO` se o token não for de refresh, estiver expirado ou o usuário não existir mais.  
-O front guarda o refresh token e chama esta rota sozinho ao receber 401 (ver "Integração frontend").
+### POST /auth/refresh · público (cookie)
+Sem corpo: lê o cookie `psiapp_refresh`. Resposta 200: `{ accessToken }` + cookie novo (rotação). Papel e tenant vêm do banco.
+
+| Resposta | Quando | Cookie |
+|---|---|---|
+| 401 `TOKEN_INVALIDO` | Sem cookie, sessão desconhecida, vencida ou encerrada por logout | apagado |
+| 409 `REFRESH_CONCORRENTE` | O mesmo cookie foi renovado há menos de 30 s (duas abas ao mesmo tempo). Nada é revogado; o front espera e tenta de novo | mantido |
+| 401 `REFRESH_REUTILIZADO` | Cookie já rotacionado voltou depois de 30 s (possível cópia). Todas as sessões daquele login são revogadas e a ação vai para a auditoria (`SESSAO_REUTILIZADA`) | apagado |
+
+O front chama esta rota sozinho ao receber 401 (ver "Integração frontend"). O corpo `{ refreshToken }` da etapa 2 não é mais lido.
+
+### POST /auth/logout · público (cookie)
+Sem corpo. Revoga a sessão do cookie (e as anteriores da mesma família) e apaga o cookie. Resposta **204** sempre, mesmo sem cookie ou com o access token vencido.
 
 ---
 
@@ -247,10 +266,10 @@ Prontuário não implementado (etapa 4: guard quádruplo, AES-256-GCM, auditoria
 
 Por padrão `VITE_USE_MOCKS=true`. Com `false` + `VITE_API_URL`, os services chamam a API e convertem as respostas com os mappers de `frontend/src/services/mappers/`.
 
-| Service | Endpoints | Situação (etapa 2) |
+| Service | Endpoints | Situação (etapa 3) |
 |---|---|---|
-| apiClient | todos | guarda access + refresh; ao receber 401 renova em `/auth/refresh` (uma renovação para várias requisições) e repete uma vez; se falhar, encerra a sessão e volta ao login; lê `message`, `code`, `details` e `requestId` dos erros |
-| authService | login, register, me | real; cadastro de paciente e psicólogo com `@mantine/form`, login automático após cadastro |
+| apiClient | todos | `credentials: 'include'` em tudo; guarda só o access (o refresh fica no cookie httpOnly); ao receber 401 renova em `/auth/refresh` (uma renovação para várias requisições) e repete uma vez; 409 na renovação → espera 300 ms e tenta de novo; se falhar, encerra a sessão e volta ao login; lê `message`, `code`, `details` e `requestId` dos erros |
+| authService | login, register, me, logout | real; cadastro de paciente e psicólogo com `@mantine/form`, login automático após cadastro; "Sair" limpa a sessão local e chama `POST /auth/logout` |
 | psychologistService | GET psychologists (paginado), GET psychologists/:id | filtros no servidor (especialidade, modalidade, dia); sem preço/avaliação inventados |
 | appointmentService | appointments/* | `appointmentMapper` (data/hora em São Paulo); cancelar e recusar com motivo; reagendar; desfecho |
 | availabilityService | scheduling/me, POST/PATCH/DELETE scheduling | real, com aviso de horário reservado |

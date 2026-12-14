@@ -6,7 +6,9 @@ import { app } from './nest-app';
 import { prisma } from '../src/shared/prisma/prismaClient';
 import type { PrismaMock } from './helpers/prisma-mock';
 import { hashPassword } from '../src/shared/utils/password';
-import { signAccessToken, signRefreshToken } from '../src/shared/utils/jwt';
+import jwt from 'jsonwebtoken';
+import { signAccessToken } from '../src/shared/utils/jwt';
+import { env } from '../src/config/env';
 
 const db = prisma as unknown as PrismaMock;
 
@@ -43,9 +45,13 @@ describe('autenticação', () => {
     expect((await http().post('/api/tenants').send({ name: 'X', slug: 'x' })).status).toBe(401);
   });
 
-  it('refresh token não serve como access token', async () => {
-    const refresh = signRefreshToken({ sub: 'u_pat', role: 'PATIENT', tenantId: 't1' });
-    const res = await http().get('/api/auth/me').set('Authorization', `Bearer ${refresh}`);
+  it('refresh JWT antigo (typ refresh, etapa 2) não serve como access token', async () => {
+    const legacy = jwt.sign(
+      { sub: 'u_pat', role: 'PATIENT', tenantId: 't1', typ: 'refresh' },
+      env.JWT_SECRET,
+      { expiresIn: '7d' }
+    );
+    const res = await http().get('/api/auth/me').set('Authorization', `Bearer ${legacy}`);
     expect(res.status).toBe(401);
   });
 

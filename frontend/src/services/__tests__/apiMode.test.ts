@@ -7,7 +7,7 @@ vi.mock('../../config/runtime', () => ({
   TENANT_ID: undefined,
 }));
 
-import { saveSession } from '../apiClient';
+import { saveSession, tokenStorage } from '../apiClient';
 import {
   cancelAppointment,
   createAppointmentRequest,
@@ -20,7 +20,7 @@ import { addSlot, listSlots, removeSlot, updateSlot } from '../availabilityServi
 import { listNotifications, markRead } from '../notificationService';
 import { listContacts, listInbox, sendMessage } from '../messageService';
 import { searchPsychologists } from '../psychologistService';
-import { register } from '../authService';
+import { login, logout, register } from '../authService';
 
 const fetchMock = vi.fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>();
 
@@ -59,7 +59,7 @@ beforeEach(() => {
   localStorage.clear();
   fetchMock.mockReset();
   vi.stubGlobal('fetch', fetchMock);
-  saveSession({ accessToken: 'tok', refreshToken: 'ref', tenantId: 't1' });
+  saveSession({ accessToken: 'tok', tenantId: 't1' });
 });
 
 afterEach(() => vi.unstubAllGlobals());
@@ -221,5 +221,35 @@ describe('cadastro em modo API', () => {
     });
     const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;
     expect(headers.Authorization).toBeUndefined();
+  });
+});
+
+describe('sessão em modo API (etapa 3)', () => {
+  it('login guarda só o access token; o refresh fica no cookie da API', async () => {
+    respond({
+      user: { id: 'u1', name: 'Camila', email: 'c@ex.com', role: 'PATIENT', tenantId: 't1' },
+      accessToken: 'access-novo',
+    });
+    await login({ email: 'c@ex.com', password: 'senha1234' });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init?.credentials).toBe('include');
+    expect(tokenStorage.get()).toBe('access-novo');
+    expect(localStorage.getItem('psiapp-refresh')).toBeNull();
+  });
+
+  it('logout limpa a sessão local e chama POST /auth/logout com o cookie', async () => {
+    fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }));
+    await logout();
+    expect(tokenStorage.get()).toBeUndefined();
+    expect(lastCall()).toMatchObject({ path: '/api/auth/logout', method: 'POST' });
+    const [, init] = fetchMock.mock.calls[0];
+    expect(init?.credentials).toBe('include');
+    expect((init?.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it('logout sem conexão com a API ainda sai localmente', async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    await expect(logout()).resolves.toBeUndefined();
+    expect(tokenStorage.get()).toBeUndefined();
   });
 });

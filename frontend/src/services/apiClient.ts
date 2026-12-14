@@ -4,22 +4,25 @@ import { ApiError } from './http';
 /**
  * Cliente HTTP da API (fetch).
  *
- * Sessão (RF-002, etapa 2):
- * - guarda o access token e o refresh token no localStorage;
- * - ao receber 401 numa rota autenticada, renova a sessão em POST /auth/refresh
- *   e repete a requisição UMA vez;
- * - várias requisições que recebem 401 ao mesmo tempo compartilham a mesma
- *   renovação (uma única chamada a /auth/refresh);
- * - se a renovação falhar (refresh expirado ou inválido), limpa a sessão e avisa
- *   o authStore (`setSessionExpiredHandler`), que manda o usuário para o login.
- *
- * Próximo passo previsto na doc: refresh em cookie httpOnly com rotação e hash
- * no banco (tabela de sessões). Ver docs/proximos-passos.md.
+ * Sessão (RF-002, etapa 3):
+ * - o access token (15 min) fica no localStorage;
+ * - o refresh token fica SÓ no cookie httpOnly que a API grava (o JavaScript não
+ *   consegue ler). Por isso toda requisição vai com `credentials: 'include'`;
+ * - ao receber 401 numa rota autenticada, renova em POST /auth/refresh (o cookie
+ *   vai sozinho) e repete a requisição UMA vez;
+ * - várias requisições com 401 ao mesmo tempo compartilham a mesma renovação;
+ * - 409 na renovação = outra aba renovou no mesmo instante: espera um pouco e
+ *   tenta de novo (o navegador já recebeu o cookie novo);
+ * - se a renovação falhar, limpa a sessão e avisa o authStore
+ *   (`setSessionExpiredHandler`), que manda o usuário para o login.
  */
 
 const TOKEN_KEY = 'psiapp-token';
-const REFRESH_KEY = 'psiapp-refresh';
 const TENANT_KEY = 'psiapp-tenant';
+/** Etapa 2 guardava o refresh no localStorage. Removido na etapa 3; a chave é apagada. */
+const LEGACY_REFRESH_KEY = 'psiapp-refresh';
+/** Espera antes de repetir a renovação quando outra aba renovou ao mesmo tempo. */
+export const CONCURRENT_REFRESH_RETRY_MS = 300;
 
 function storageFor(key: string) {
   return {
@@ -30,25 +33,33 @@ function storageFor(key: string) {
 }
 
 export const tokenStorage = storageFor(TOKEN_KEY);
-export const refreshStorage = storageFor(REFRESH_KEY);
 export const tenantStorage = storageFor(TENANT_KEY);
+const legacyRefreshStorage = storageFor(LEGACY_REFRESH_KEY);
+
+// Quem usou a etapa 2 ainda tem o refresh antigo salvo: ele não vale mais e não
+// deve ficar exposto no localStorage.
+try {
+  if (typeof localStorage !== 'undefined') legacyRefreshStorage.clear();
+} catch {
+  // localStorage indisponível (modo privado restrito): nada a limpar.
+}
 
 export interface SessionTokens {
   accessToken: string;
-  refreshToken: string;
   tenantId?: string;
 }
 
 export function saveSession(tokens: SessionTokens): void {
   tokenStorage.set(tokens.accessToken);
-  refreshStorage.set(tokens.refreshToken);
   if (tokens.tenantId) tenantStorage.set(tokens.tenantId);
+  legacyRefreshStorage.clear();
 }
 
+/** Limpa a sessão local. O cookie httpOnly só a API apaga (POST /auth/logout). */
 export function clearSession(): void {
   tokenStorage.clear();
-  refreshStorage.clear();
   tenantStorage.clear();
+  legacyRefreshStorage.clear();
 }
 
 let sessionExpiredHandler: (() => void) | null = null;
@@ -100,6 +111,8 @@ async function send(path: string, options: RequestOptions): Promise<Response> {
       method,
       headers,
       body: body !== undefined ? JSON.stringify(body) : undefined,
+      // Envia e aceita o cookie de sessão (a API responde com CORS + credenciais).
+      credentials: 'include',
     });
   } catch {
     throw new ApiError(CONNECTION_ERROR, { status: 0, code: 'SEM_CONEXAO' });
@@ -110,24 +123,31 @@ type RefreshOutcome = 'ok' | 'invalid' | 'network';
 
 let refreshing: Promise<RefreshOutcome> | null = null;
 
-async function doRefresh(): Promise<RefreshOutcome> {
-  const refreshToken = refreshStorage.get();
-  if (!refreshToken) return 'invalid';
-  let res: Response;
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** POST /auth/refresh sem corpo: o refresh vai no cookie httpOnly. null = sem conexão. */
+async function postRefresh(): Promise<Response | null> {
   try {
-    res = await fetch(buildUrl('/auth/refresh'), {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ refreshToken }),
-    });
+    return await fetch(buildUrl('/auth/refresh'), { method: 'POST', credentials: 'include' });
   } catch {
-    return 'network';
+    return null;
   }
+}
+
+async function doRefresh(): Promise<RefreshOutcome> {
+  let res = await postRefresh();
+  if (res?.status === 409) {
+    // REFRESH_CONCORRENTE: outra aba renovou com o mesmo cookie no mesmo instante.
+    await wait(CONCURRENT_REFRESH_RETRY_MS);
+    res = await postRefresh();
+  }
+  if (!res) return 'network';
   if (!res.ok) return 'invalid';
-  const data = (await res.json().catch(() => null)) as Partial<SessionTokens> | null;
-  if (!data?.accessToken || !data.refreshToken) return 'invalid';
+  const data = (await res.json().catch(() => null)) as { accessToken?: string } | null;
+  if (!data?.accessToken) return 'invalid';
   tokenStorage.set(data.accessToken);
-  refreshStorage.set(data.refreshToken);
   return 'ok';
 }
 

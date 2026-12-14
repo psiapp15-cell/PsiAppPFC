@@ -92,9 +92,17 @@ Com `VITE_USE_MOCKS=false` e banco migrado, fluxo paciente → PENDENTE → psic
 
 `GET /api/audit` sem token → **401**; com token de paciente → **403**; com admin → **200**.
 
-## TC-24 — Refresh token
+## TC-24: Refresh token (cookie, etapa 3)
 
-`POST /api/auth/refresh` com `refreshToken` válido → novos `accessToken` e `refreshToken`.
+`POST /api/auth/refresh` com o cookie `psiapp_refresh` válido → **200** `{ accessToken }` e cookie novo (rotação). Sem cookie → **401**. Cookie antigo logo depois → **409** `REFRESH_CONCORRENTE`; depois de 30 s → **401** `REFRESH_REUTILIZADO` e o cookie novo também deixa de valer.
+
+## TC-25: Logout no servidor
+
+`POST /api/auth/logout` com o cookie → **204**, cookie apagado; o mesmo cookie em `/auth/refresh` → **401**.
+
+## TC-26: Bloqueio de login (RNE-023)
+
+Conta de teste: 4 senhas erradas → **401**; a 5ª → **429** `LOGIN_BLOQUEADO`; senha certa durante o bloqueio → **429**. Depois de 15 min (ou desbloqueio no banco) o login volta a funcionar.
 
 ---
 

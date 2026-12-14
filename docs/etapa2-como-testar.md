@@ -89,7 +89,7 @@ npm run dev
 1. Logado, aperte **F12** → aba **Application** → **Local Storage** → `http://localhost:5173`.
 2. Troque o valor de `psiapp-token` por `x` e abra outra tela do sistema.
    - Esperado: continua logado (o front renovou o token sozinho; o valor de `psiapp-token` muda).
-3. Troque `psiapp-token` **e** `psiapp-refresh` por `x` e abra outra tela.
+3. Troque `psiapp-token` **e** `psiapp-refresh` por `x` e abra outra tela. *(Etapa 3: o refresh saiu do `localStorage` e foi para um cookie httpOnly; ver [`etapa3-como-testar.md`](etapa3-como-testar.md).)*
    - Esperado: volta para o login com o aviso "Sessão encerrada".
 
 ## Se algo falhar

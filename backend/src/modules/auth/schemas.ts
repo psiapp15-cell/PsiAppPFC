@@ -58,10 +58,5 @@ export const loginSchema = z.object({
   tenantId: z.string().min(1).optional(),
 });
 
-export const refreshSchema = z.object({
-  refreshToken: z.string().min(1, 'refreshToken obrigatório'),
-});
-
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
-export type RefreshInput = z.infer<typeof refreshSchema>;

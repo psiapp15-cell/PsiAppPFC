@@ -21,18 +21,18 @@ npm run test:all
 cd backend && npm run test:neon
 ```
 
-## Resultado atual (13/12/2026, retomada etapa 2)
+## Resultado atual (13/12/2026, retomada etapa 3, item 1)
 
 | Camada | Testes | Arquivos |
 |--------|--------|----------|
-| Frontend | 95 | 15 |
-| Backend | 166 | 13 |
-| **Total** | **261** | 28 |
-| Integração (`npm run test:neon`, banco real) | 42 verificações | 1 script |
+| Frontend | 103 | 15 |
+| Backend | 195 | 14 |
+| **Total** | **298** | 29 |
+| Integração (`npm run test:neon`, banco real) | 53 verificações (~35 s: espera a janela de 30 s da rotação) | 1 script |
 
 Todos passando sem banco real. No backend o Prisma é mockado para **todos** os testes em `tests/setup.ts` (helper em `tests/helpers/prisma-mock.ts`). No frontend, os testes de modo API simulam o `fetch` (nenhuma chamada de rede).
 
-Histórico: etapa 1 (30/11/2026) terminou com 121 testes (23 front + 98 back); o `test:neon` da etapa 1 tinha 15 verificações.
+Histórico: etapa 1 (30/11/2026) terminou com 121 testes (23 front + 98 back) e `test:neon` com 15 verificações; etapa 2 (13/12/2026) com 261 testes (95 front + 166 back) e `test:neon` com 42.
 
 ## Cobertura
 
@@ -40,8 +40,8 @@ Histórico: etapa 1 (30/11/2026) terminou com 121 testes (23 front + 98 back); o
 
 | Arquivo | O que cobre |
 |---------|-------------|
-| `services/__tests__/apiClient.test.ts` | Token e tenant no header; renovação ao receber 401 e repetição da requisição; várias requisições com 401 → uma única renovação; refresh recusado → sessão limpa e `SESSAO_EXPIRADA`; login com 401 não tenta renovar; leitura de `message`, `code`, `details` e `requestId`; backend fora do ar |
-| `services/__tests__/apiMode.test.ts` | Services em modo API (`USE_MOCKS=false`): consultas (listar, solicitar sem `patientId`, cancelar/recusar com motivo, desfecho, reagendamento), disponibilidade (`/scheduling/me`, criar, editar, remover), notificações, mensagens, busca (só filtros permitidos, envelope paginado), cadastro (sem campos vazios, senha como digitada) |
+| `services/__tests__/apiClient.test.ts` | Token e tenant no header; `credentials: 'include'` em tudo; renovação pelo cookie (sem corpo) ao receber 401 e repetição da requisição; várias requisições com 401 → uma única renovação; 409 na renovação → nova tentativa (e desiste no segundo 409); refresh recusado → sessão limpa e `SESSAO_EXPIRADA`; refresh nunca gravado no `localStorage` (chave antiga apagada); login com 401 não tenta renovar; leitura de `message`, `code`, `details` e `requestId`; backend fora do ar |
+| `services/__tests__/apiMode.test.ts` | Services em modo API (`USE_MOCKS=false`): login guarda só o access, logout chama `POST /auth/logout` (e sai mesmo sem conexão), consultas (listar, solicitar sem `patientId`, cancelar/recusar com motivo, desfecho, reagendamento), disponibilidade (`/scheduling/me`, criar, editar, remover), notificações, mensagens, busca (só filtros permitidos, envelope paginado), cadastro (sem campos vazios, senha como digitada) |
 | `services/mappers/__tests__/mappers.test.ts` | Consultas (UTC → São Paulo, virada de dia), disponibilidade, `type` → `kind`, mensagens, psicólogo (dia da semana corrigido, sem preço/nota inventados), rótulos de todos os status |
 | `utils/__tests__/datetime.test.ts` | Conversões de data no fuso da clínica |
 | `pages/__tests__/Login.test.tsx`, `LoginApiMode.test.tsx` | Modo demonstração (aviso, e-mail demo decide o perfil, seletor troca o e-mail) e modo API (sem seletor, campos vazios) |
@@ -58,9 +58,10 @@ Histórico: etapa 1 (30/11/2026) terminou com 121 testes (23 front + 98 back); o
 |---------|-------------|
 | `health.test.ts` | `GET /health` |
 | `auth.test.ts` | Validação Zod, `/auth/me` sem token |
-| `refresh.test.ts` | Refresh inválido/válido, access token usado como refresh |
-| `auth-service.test.ts` | Cadastro (perfil na mesma operação, ADMIN recusado, CRP, senha, idade), login (inclui e-mail ambíguo), refresh (usuário removido) |
-| `jwt-env.test.ts` | Tokens tipados (`typ`), token legado recusado, regras de produção para segredos, CORS e bcrypt |
+| `auth-service.test.ts` | Cadastro (perfil na mesma operação, ADMIN recusado, CRP, senha, idade), login (inclui e-mail ambíguo; abre sessão) |
+| `etapa3-sessao-service.test.ts` | Sessão: só o hash no banco, validade de 7 dias, rotação na mesma família, token desconhecido/vencido/encerrado, 409 dentro da janela, reuso fora da janela revoga a família e audita, rotação concorrente, logout idempotente, limpeza de sessões; bloqueio RNE-023 (contagem, 5ª tentativa → 429 e auditoria, conta bloqueada recusa a senha certa, bloqueio vencido, contador zerado) |
+| `etapa3-sessao-http.test.ts` | Login devolve `{ user, accessToken }` e cookie `HttpOnly`/`SameSite=Strict`/`Path=/api/auth`; refresh sem cookie, com corpo antigo, com cookie (rotação), 409 sem apagar o cookie, reuso → 401 e cookie apagado; logout 204 com e sem cookie; 429 no formato único; CORS com credenciais só para a origem do front |
+| `jwt-env.test.ts` | Access tipado (`typ`), refresh JWT antigo e token sem tipo recusados, regras de produção (segredo, CORS, bcrypt, cookie Secure), padrões da sessão, `SameSite=None` exige Secure, lista de origens do CORS, `.env` antigo continua válido |
 | `appointments-service.test.ts` | Solicitação (paciente do token, reserva atômica, RNE-013), aceite (dono, vínculo RNE-019, concorrência), recusa (libera horário), cancelamento (tardio RNE-015, já iniciada, admin) |
 | `etapa2-appointments.test.ts` | Reagendamento (RNE-016: pedido ligado à original, regras, aceite → REAGENDADA, recusa mantém a original, cancelamento em cascata), desfecho (RNE-018), expiração (RNE-014) |
 | `scheduling-messages-service.test.ts` | Disponibilidade (dono, passado, duplicata, remoção com consulta ativa) e mensagens (RNE-020) |
@@ -70,13 +71,15 @@ Histórico: etapa 1 (30/11/2026) terminou com 121 testes (23 front + 98 back); o
 | `rbac-http.test.ts` | 403 por papel em 13 rotas, tenants protegidos, cadastro ADMIN via HTTP, login 200, P2002 → 409 |
 | `security.test.ts` | Rotas protegidas retornam 401 sem token |
 
-**Integração (`scripts/test-neon-integration.mjs`, 42 verificações):** saúde, login, formato de erro, refresh, cadastro (tenant público, e-mail repetido, psicólogo sem CRP), busca (envelope, filtro sensível, filtros permitidos), `/scheduling/me` e criar/editar/remover horário, ciclo da consulta, notificações (marcar lida, de outro usuário), mensagens (contatos, envio, caixa de entrada, enviadas, notificação), reagendamento (pedido, duplicado, aceite → REAGENDADA, horário original livre) e limpeza.
+**Integração (`scripts/test-neon-integration.mjs`, 53 verificações):** saúde, login, formato de erro, sessão segura (cookie `HttpOnly`/`SameSite=Strict`, refresh sem cookie, rotação, 409 da outra aba, reuso depois de 30 s → família revogada, logout, CORS com credenciais), cadastro (tenant público, bloqueio após 5 senhas erradas só no paciente criado no teste, e-mail repetido, psicólogo sem CRP), busca (envelope, filtro sensível, filtros permitidos), `/scheduling/me` e criar/editar/remover horário, ciclo da consulta, notificações (marcar lida, de outro usuário), mensagens (contatos, envio, caixa de entrada, enviadas, notificação), reagendamento (pedido, duplicado, aceite → REAGENDADA, horário original livre) e limpeza.
 
 Migrations `20261130120000` e `20261213120000` validadas aplicando o SQL em PostgreSQL 16 (também em transação única). Na retomada da etapa 2, a API foi executada contra esse banco local e o `test:neon` passou 42/42.
 
+Etapa 3 (13/12/2026): as 4 migrations aplicadas em sequência num PostgreSQL 16 limpo, seed rodado e API executada contra ele: `test:neon` 53/53. No Chrome (front em modo API + API local): login grava o cookie `HttpOnly`/`SameSite=Strict`, o JavaScript da página não vê o cookie, `localStorage` sem refresh, access vencido é renovado sozinho pelo cookie (rotação), segunda aba continua logada, "Sair" chama o logout e o cookie some, conta bloqueada mostra "Muitas tentativas de login. Tente novamente em 14 minutos."
+
 ## O que falta
 
-- Rodar `npm run test:neon` no Neon depois de aplicar a migration `20261213120000` (esperado 42/42).
+- Rodar `npm run test:neon` no Neon depois de aplicar a migration `20261213180000` (esperado 53/53).
 - E2E Playwright versionado no repositório (fluxo login → agendar → aceitar → reagendar → mensagens), etapa 5.
 - CI no GitHub Actions.
 

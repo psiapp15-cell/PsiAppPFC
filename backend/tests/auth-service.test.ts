@@ -4,7 +4,6 @@ import type { PrismaMock } from './helpers/prisma-mock';
 import * as authService from '../src/modules/auth/service';
 import { registerSchema } from '../src/modules/auth/schemas';
 import { hashPassword } from '../src/shared/utils/password';
-import { signAccessToken, signRefreshToken } from '../src/shared/utils/jwt';
 
 const db = prisma as unknown as PrismaMock;
 
@@ -112,12 +111,14 @@ describe('login', () => {
     };
   }
 
-  it('retorna tokens com credencial válida', async () => {
+  it('retorna access token e abre sessão com credencial válida', async () => {
     db.user.findMany.mockResolvedValue([await user()]);
     const res = await authService.login({ email: 'ana@ex.com', password: 'senha1234' });
     expect(res.user.email).toBe('ana@ex.com');
     expect(res.accessToken).toBeTruthy();
+    // O refresh é para o cookie (o controller não o devolve no corpo).
     expect(res.refreshToken).toBeTruthy();
+    expect(db.session.create).toHaveBeenCalledTimes(1);
   });
 
   it('senha incorreta → 401', async () => {
@@ -145,34 +146,5 @@ describe('login', () => {
     db.user.findMany.mockResolvedValue([await user()]);
     await authService.login({ email: 'ana@ex.com', password: 'senha1234', tenantId: 't1' });
     expect(db.user.findMany.mock.calls[0][0].where).toEqual({ email: 'ana@ex.com', tenantId: 't1' });
-  });
-});
-
-describe('renovação de token', () => {
-  const identity = { sub: 'u1', role: 'PATIENT', tenantId: 't1' };
-
-  it('gera par novo com papel atualizado do banco', async () => {
-    db.user.findFirst.mockResolvedValue({ id: 'u1', role: 'PSYCHOLOGIST', tenantId: 't1' });
-    const res = await authService.refresh(signRefreshToken(identity));
-    expect(res.accessToken).toBeTruthy();
-    expect(res.refreshToken).toBeTruthy();
-  });
-
-  it('token inválido → 401', async () => {
-    await expect(authService.refresh('token.invalido')).rejects.toMatchObject({ statusCode: 401 });
-  });
-
-  it('access token usado como refresh → 401', async () => {
-    db.user.findFirst.mockResolvedValue({ id: 'u1', role: 'PATIENT', tenantId: 't1' });
-    await expect(authService.refresh(signAccessToken(identity))).rejects.toMatchObject({
-      statusCode: 401,
-    });
-  });
-
-  it('usuário removido → 401', async () => {
-    db.user.findFirst.mockResolvedValue(null);
-    await expect(authService.refresh(signRefreshToken(identity))).rejects.toMatchObject({
-      statusCode: 401,
-    });
   });
 });
