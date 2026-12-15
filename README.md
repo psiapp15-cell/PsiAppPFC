@@ -32,7 +32,10 @@ Diagrama: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/deci
 | Modo **API real** | Cadastro, login com sessão segura (cookie httpOnly com rotação, logout no servidor, bloqueio após 5 tentativas), busca paginada com filtros no servidor, solicitação, aceite/recusa, cancelamento, reagendamento, desfecho, disponibilidade, notificações (sino) e mensagens |
 | Backend NestJS + Prisma | JWT tipado, RBAC com verificação de dono, ciclo de consulta completo (8 status), formato único de erro |
 | Neon | Configurado. **Aplicar a migration `20261213180000`** (`npx prisma migrate deploy`) |
-| Prontuário | Bloqueado na API (501) |
+| Prontuário | Psicólogo com vínculo lê e escreve; conteúdo cifrado (AES-256-GCM), registros imutáveis com adendos, acesso auditado. **Aplicar a migration `20261215120000`** e definir `MEDICAL_RECORD_KEY` em produção |
+| Vínculo terapêutico | Criado no aceite da consulta; psicólogo encerra pela tela do prontuário |
+| Segurança | Limite de requisições por IP (429), mais forte em login e cadastro |
+| CI | GitHub Actions: testes e build do back e do front a cada push/PR |
 
 Diagnóstico, divergências com a documentação v2.0 e plano por etapas: [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) · andamento: [`docs/proximos-passos.md`](docs/proximos-passos.md).
 

@@ -251,14 +251,37 @@ As conversas no formato da doc v2.0 (`/conversations`) ficam para a etapa 4.
 | `GET /therapeutic-bonds` | ADMIN |
 | `GET /therapeutic-bonds/me` | PSYCHOLOGIST (os próprios vínculos) |
 | `GET /therapeutic-bonds/psychologist/:id` | ADMIN |
+| `PATCH /therapeutic-bonds/patients/:patientId/end` | PSYCHOLOGIST (o próprio vínculo) |
 | `GET /patients`, `GET /patients/:id` | PSYCHOLOGIST (só pacientes com consulta com ele) · ADMIN (tenant inteiro) |
 
 ---
 
-## Bloqueado
+## Vínculo terapêutico: encerramento (etapa 4)
 
-### GET /medical-records · 501
-Prontuário não implementado (etapa 4: guard quádruplo, AES-256-GCM, auditoria).
+### PATCH /therapeutic-bonds/patients/:patientId/end · 200
+Body: `{ reason?: string (até 500) }`. Resposta: `{ patientId, status: "ENDED", endedAt }`.
+O paciente recebe notificação neutra (sem o motivo); o motivo fica só no `AuditLog` (`THERAPEUTIC_BOND_END`). O prontuário passa a ser só leitura. Um novo aceite de consulta reativa o vínculo.
+Erros: 404 `VINCULO_INEXISTENTE` (sem vínculo ou pendente); 422 já encerrado; 409 `VINCULO_COM_CONSULTAS` (consulta pendente ou confirmada ainda por acontecer); 409 `ALTERACAO_CONCORRENTE`.
+
+## Limite de requisições (RNF-013)
+
+Por IP e por rota, janela de 1 minuto: `RATE_LIMIT_PER_MINUTE` (padrão 300); login e cadastro `AUTH_RATE_LIMIT_PER_MINUTE` (padrão 20); renovação de sessão 60. Acima disso: 429 `LIMITE_EXCEDIDO`. Atrás de proxy, configure `TRUST_PROXY_HOPS`.
+
+## Prontuário (etapa 4)
+
+Só **PSYCHOLOGIST** (o ADMIN recebe 403: não lê conteúdo clínico). Quatro verificações: token, papel, tenant do token e vínculo terapêutico do próprio psicólogo com o paciente. Ler aceita vínculo `ACTIVE`, `INACTIVE` ou `ENDED`; escrever exige `ACTIVE`. Paciente sem vínculo (ou com vínculo `PENDING`) → 404 `VINCULO_INEXISTENTE`, sem confirmar se ele existe.
+
+O conteúdo é gravado com AES-256-GCM (`MEDICAL_RECORD_KEY`, 32 bytes em base64, obrigatória em produção); o AAD amarra o cifrado ao tenant e ao vínculo. Registros são imutáveis: não há PATCH nem DELETE; correção é adendo. Leitura e escrita gravam `AuditLog` (`MEDICAL_RECORD_READ`, `MEDICAL_RECORD_CREATE`, `MEDICAL_RECORD_ADDENDUM`), sem texto clínico no metadata; se a auditoria falhar, a operação falha.
+
+### GET /medical-records/patients · 200
+Pacientes com vínculo: `[{ patientId, patientName, bondStatus, bondStartedAt, bondEndedAt, entryCount, lastEntryAt }]`.
+
+### GET /medical-records/patients/:patientId · 200
+`{ patientId, patientName, bondStatus, canWrite, entries: [{ id, content, createdAt, addenda: [{ id, content, createdAt }] }] }`, do mais antigo ao mais novo. Auditado.
+
+### POST /medical-records/patients/:patientId · 201
+Body: `{ content: string (1–10.000), addendumOfId?: string }`. Resposta: `{ id, addendumOfId, createdAt, content }`.
+Erros: 400 `VALIDACAO`; 404 vínculo ou registro original; 422 `VINCULO_INATIVO`; 422 adendo de adendo.
 
 ---
 

@@ -13,7 +13,8 @@ describe('rotas protegidas pedem token', () => {
     ['/api/appointments/abc/reject', 'patch'],
     ['/api/appointments/abc/cancel', 'patch'],
     ['/api/notifications/me', 'get'],
-    ['/api/medical-records', 'get'],
+    ['/api/medical-records/patients', 'get'],
+    ['/api/medical-records/patients/p1', 'get'],
   ];
 
   it.each(rotas)('%s sem Authorization -> 401', async (path, method) => {

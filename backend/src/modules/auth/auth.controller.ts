@@ -15,6 +15,7 @@ import { requireTenant, requireUserId } from '../../common/http/request-context'
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
 import { AppError } from '../../shared/errors/AppError';
+import { Throttle } from '@nestjs/throttler';
 import { env } from '../../config/env';
 import * as authService from './service';
 import { loginSchema, registerSchema, type LoginInput } from './schemas';
@@ -50,6 +51,7 @@ function sessionMeta(req: Request): SessionMeta {
 @Controller('auth')
 export class AuthController {
   @Post('register')
+  @Throttle({ default: { limit: env.AUTH_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } })
   @HttpCode(201)
   @UsePipes(new ZodValidationPipe(registerSchema))
   register(@Body() body: unknown) {
@@ -58,6 +60,7 @@ export class AuthController {
 
   /** Resposta: { user, accessToken }. O refresh vai só no cookie httpOnly. */
   @Post('login')
+  @Throttle({ default: { limit: env.AUTH_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } })
   @HttpCode(200)
   async login(
     @Body(new ZodValidationPipe(loginSchema)) body: unknown,
@@ -71,6 +74,7 @@ export class AuthController {
 
   /** Lê o cookie, rotaciona a sessão e devolve { accessToken } com cookie novo. */
   @Post('refresh')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {

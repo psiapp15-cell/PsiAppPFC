@@ -1,4 +1,7 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { env } from './config/env';
 import { PrismaModule } from './prisma/prisma.module';
 import { TenantMiddleware } from './common/middleware/tenant.middleware';
 import { HealthController } from './health/health.controller';
@@ -18,6 +21,13 @@ import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
   imports: [
+    // RNF-013: limite de requisições por IP. Login e cadastro têm limite
+    // próprio, menor (AUTH_RATE_LIMIT_PER_MINUTE, auth.controller.ts). Os testes desligam com THROTTLE_DISABLED.
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: env.RATE_LIMIT_PER_MINUTE }],
+      errorMessage: 'Muitas requisições. Aguarde um minuto e tente de novo.',
+      skipIf: () => process.env.THROTTLE_DISABLED === 'true',
+    }),
     PrismaModule,
     AuthModule,
     UsersModule,
@@ -34,6 +44,7 @@ import { AuditModule } from './modules/audit/audit.module';
     AuditModule,
   ],
   controllers: [HealthController],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
