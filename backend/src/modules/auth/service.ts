@@ -3,7 +3,7 @@ import { AppError, ErrorCodes } from '../../shared/errors/AppError';
 import { env } from '../../config/env';
 import { comparePassword, hashPassword } from '../../shared/utils/password';
 import { signAccessToken } from '../../shared/utils/jwt';
-import type { LoginInput, RegisterInput } from './schemas';
+import type { ChangePasswordInput, LoginInput, RegisterInput } from './schemas';
 import {
   auditSecurityEvent,
   createSession,
@@ -21,6 +21,16 @@ const publicUserSelect = {
 } as const;
 
 const INVALID_CREDENTIALS = 'Credenciais inválidas.';
+
+/**
+ * Hash usado quando o e-mail não existe: o bcrypt roda do mesmo jeito, então o
+ * tempo de resposta não revela quais e-mails têm conta (enumeração por tempo).
+ */
+let dummyHash: Promise<string> | undefined;
+function compareWithDummy(password: string): Promise<boolean> {
+  dummyHash ??= hashPassword('senha-inexistente-para-equalizar-tempo-1');
+  return dummyHash.then((h) => comparePassword(password, h));
+}
 
 /** Tenant do cadastro: o informado ou, na falta dele, o tenant público. */
 async function resolveRegisterTenant(tenantId?: string): Promise<string> {
@@ -150,6 +160,7 @@ export async function login(input: LoginInput, meta: SessionMeta = {}, now = new
     take: 2,
   });
   if (candidates.length !== 1) {
+    await compareWithDummy(input.password);
     throw new AppError(401, INVALID_CREDENTIALS, { code: ErrorCodes.CREDENCIAIS_INVALIDAS });
   }
   const user = candidates[0];
@@ -161,7 +172,16 @@ export async function login(input: LoginInput, meta: SessionMeta = {}, now = new
 
   const ok = await comparePassword(input.password, user.passwordHash);
   if (!ok) {
-    throw await registerFailedLogin(user, now);
+    const error = await registerFailedLogin(user, now);
+    await auditSecurityEvent({
+      tenantId: user.tenantId,
+      userId: user.id,
+      action: 'LOGIN_FALHA',
+      entity: 'User',
+      entityId: user.id,
+      metadata: { userAgent: meta.userAgent?.slice(0, 120) ?? null },
+    });
+    throw error;
   }
 
   if (user.failedLoginAttempts > 0 || user.lockedUntil) {
@@ -172,7 +192,15 @@ export async function login(input: LoginInput, meta: SessionMeta = {}, now = new
   }
 
   const session = await createSession(user, meta, { now });
-  const payload = { sub: user.id, role: user.role, tenantId: user.tenantId };
+  await auditSecurityEvent({
+    tenantId: user.tenantId,
+    userId: user.id,
+    action: 'LOGIN_SUCESSO',
+    entity: 'Session',
+    entityId: session.familyId,
+    metadata: { userAgent: meta.userAgent?.slice(0, 120) ?? null },
+  });
+  const payload = { sub: user.id, role: user.role, tenantId: user.tenantId, sid: session.familyId };
   return {
     user: {
       id: user.id,
@@ -200,7 +228,12 @@ export async function refresh(refreshToken: string | undefined, meta: SessionMet
   const rotated = await rotateSession(refreshToken, meta, now);
   const { user } = rotated;
   return {
-    accessToken: signAccessToken({ sub: user.id, role: user.role, tenantId: user.tenantId }),
+    accessToken: signAccessToken({
+      sub: user.id,
+      role: user.role,
+      tenantId: user.tenantId,
+      sid: rotated.familyId,
+    }),
     refreshToken: rotated.refreshToken,
     refreshExpiresAt: rotated.expiresAt,
   };
@@ -209,4 +242,54 @@ export async function refresh(refreshToken: string | undefined, meta: SessionMet
 /** Logout no servidor: revoga a sessão do cookie (idempotente). */
 export async function logout(refreshToken: string | undefined): Promise<void> {
   await revokeSession(refreshToken);
+}
+
+/**
+ * Troca de senha (usuário autenticado). Confere a senha atual, grava o novo hash
+ * e revoga todas as outras sessões do usuário (outros aparelhos saem na hora; a
+ * sessão atual continua). Senha atual errada conta como tentativa de login
+ * errada (RNE-023), para não virar atalho de força bruta.
+ */
+export async function changePassword(
+  tenantId: string,
+  userId: string,
+  currentFamilyId: string,
+  input: ChangePasswordInput,
+  now = new Date()
+): Promise<{ revokedSessions: number }> {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, tenantId },
+    select: { id: true, tenantId: true, passwordHash: true, lockedUntil: true },
+  });
+  if (!user) throw new AppError(401, 'Não autenticado.');
+  if (user.lockedUntil && user.lockedUntil > now) throw lockedError(user.lockedUntil, now);
+
+  if (!(await comparePassword(input.currentPassword, user.passwordHash))) {
+    const error = await registerFailedLogin(user, now);
+    throw error.statusCode === 401
+      ? new AppError(400, 'Senha atual incorreta.', { code: ErrorCodes.SENHA_ATUAL_INCORRETA })
+      : error;
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+  const { count } = await prisma.$transaction(async (tx) => {
+    await tx.user.update({
+      where: { id: user.id },
+      data: { passwordHash, failedLoginAttempts: 0, lockedUntil: null },
+    });
+    return tx.session.updateMany({
+      where: { userId: user.id, revokedAt: null, familyId: { not: currentFamilyId } },
+      data: { revokedAt: now, revokedReason: 'LOGOUT' },
+    });
+  });
+
+  await auditSecurityEvent({
+    tenantId,
+    userId,
+    action: 'SENHA_ALTERADA',
+    entity: 'User',
+    entityId: userId,
+    metadata: { revokedSessions: count },
+  });
+  return { revokedSessions: count };
 }

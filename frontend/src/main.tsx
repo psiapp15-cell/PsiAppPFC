@@ -10,6 +10,7 @@ import './styles/global.css';
 import { theme } from './theme';
 import App from './App';
 import { syncMockAuthToPath } from './utils/demoAuth';
+import { restoreSession } from './stores/authStore';
 import { queryClient } from './queryClient';
 import { API_URL, USE_MOCKS } from './config/runtime';
 
@@ -21,6 +22,7 @@ console.info(
 );
 
 syncMockAuthToPath();
+void restoreSession();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

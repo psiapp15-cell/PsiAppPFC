@@ -6,9 +6,15 @@ import type { CreateAvailabilityInput, UpdateAvailabilityInput } from './schemas
 
 const ACTIVE = ['PENDENTE', 'CONFIRMADA'] as const;
 
-export function listAvailabilityByPsychologist(tenantId: string, psychologistId: string) {
+/**
+ * Horários livres de hoje em diante de um psicólogo (rota aberta a qualquer
+ * usuário do tenant). Antes devolvia também os ocupados e os passados, o que
+ * expunha a agenda de atendimentos. O próprio psicólogo usa GET /scheduling/me.
+ */
+export function listAvailabilityByPsychologist(tenantId: string, psychologistId: string, now: Date = new Date()) {
   return prisma.availability.findMany({
-    where: { tenantId, psychologistId },
+    where: { tenantId, psychologistId, isBooked: false, date: { gte: todayLocal(now) } },
+    select: { id: true, psychologistId: true, date: true, time: true, modality: true },
     orderBy: [{ date: 'asc' }, { time: 'asc' }],
   });
 }

@@ -7,15 +7,22 @@ import {
   Text,
   UnstyledButton,
 } from '@mantine/core';
+import { useState } from 'react';
+import { notifications } from '@mantine/notifications';
 import {
   IconBrandMantine,
   IconChevronDown,
+  IconDownload,
+  IconKey,
   IconLogout,
 } from '@tabler/icons-react';
 import { useAuthStore } from '../../stores/authStore';
 import { palette } from '../../theme';
 import classes from './Topbar.module.css';
 import { NotificationBell } from './NotificationBell';
+import { ChangePasswordModal } from './ChangePasswordModal';
+import { exportMyData } from '../../services/authService';
+import { errorMessage } from '../../services/http';
 import { ColorSchemeToggle } from '../common/ColorSchemeToggle';
 
 const patientNav = [
@@ -38,6 +45,23 @@ export function Topbar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const navItems = user?.role === 'psychologist' ? psychologistNav : patientNav;
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  // LGPD (direito de acesso): baixa a cópia dos próprios dados em JSON.
+  async function downloadMyData() {
+    try {
+      const data = await exportMyData();
+      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `psiapp-meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      notifications.show({ color: 'red', title: 'Não foi possível exportar', message: errorMessage(err) });
+    }
+  }
 
   return (
     <Box className={classes.topbar}>
@@ -89,6 +113,13 @@ export function Topbar() {
             </UnstyledButton>
           </Menu.Target>
           <Menu.Dropdown>
+            <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setPasswordOpen(true)}>
+              Alterar senha
+            </Menu.Item>
+            <Menu.Item leftSection={<IconDownload size={16} />} onClick={downloadMyData}>
+              Baixar meus dados
+            </Menu.Item>
+            <Menu.Divider />
             <Menu.Item
               leftSection={<IconLogout size={16} />}
               onClick={() => {
@@ -101,6 +132,7 @@ export function Topbar() {
           </Menu.Dropdown>
         </Menu>
       </Group>
+      <ChangePasswordModal opened={passwordOpen} onClose={() => setPasswordOpen(false)} />
     </Box>
   );
 }

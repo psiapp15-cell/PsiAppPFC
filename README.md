@@ -36,8 +36,13 @@ Diagrama: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/deci
 | Vínculo terapêutico | Criado no aceite da consulta; psicólogo encerra pela tela do prontuário |
 | Segurança | Limite de requisições por IP (429), mais forte em login e cadastro |
 | CI | GitHub Actions: testes e build do back e do front a cada push/PR |
+| Auditoria de segurança (etapa 5) | Access token revogável na hora, troca de senha, exportação de dados (LGPD), auditoria imutável no banco, cabeçalhos e CSP. Relatório: [`docs/seguranca.md`](docs/seguranca.md). **Aplicar a migration `20261216120000`** |
 
 Diagnóstico, divergências com a documentação v2.0 e plano por etapas: [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) · andamento: [`docs/proximos-passos.md`](docs/proximos-passos.md).
+
+## Publicação (Render + Neon)
+
+Site e API no mesmo domínio, num serviço do Render; banco no Neon. Passo a passo, variáveis de ambiente e contas de demonstração: [`docs/deploy.md`](docs/deploy.md).
 
 ## Como rodar (apresentação)
 

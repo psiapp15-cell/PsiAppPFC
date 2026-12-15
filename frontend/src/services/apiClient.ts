@@ -4,8 +4,11 @@ import { ApiError } from './http';
 /**
  * Cliente HTTP da API (fetch).
  *
- * Sessão (RF-002, etapa 3):
- * - o access token (15 min) fica no localStorage;
+ * Sessão (RF-002, etapa 3; etapa 5: token só em memória):
+ * - o access token (15 min) fica SÓ na memória da aba. Não vai para o
+ *   localStorage, então um script injetado (XSS) não consegue copiá-lo do
+ *   armazenamento. Ao recarregar a página a aba não tem token: a primeira
+ *   chamada recebe 401 e renova pelo cookie, como abaixo;
  * - o refresh token fica SÓ no cookie httpOnly que a API grava (o JavaScript não
  *   consegue ler). Por isso toda requisição vai com `credentials: 'include'`;
  * - ao receber 401 numa rota autenticada, renova em POST /auth/refresh (o cookie
@@ -17,7 +20,8 @@ import { ApiError } from './http';
  *   (`setSessionExpiredHandler`), que manda o usuário para o login.
  */
 
-const TOKEN_KEY = 'psiapp-token';
+/** Etapa 3 guardava o access no localStorage. Removido na etapa 5; a chave é apagada. */
+const LEGACY_TOKEN_KEY = 'psiapp-token';
 const TENANT_KEY = 'psiapp-tenant';
 /** Etapa 2 guardava o refresh no localStorage. Removido na etapa 3; a chave é apagada. */
 const LEGACY_REFRESH_KEY = 'psiapp-refresh';
@@ -32,14 +36,29 @@ function storageFor(key: string) {
   };
 }
 
-export const tokenStorage = storageFor(TOKEN_KEY);
+let accessToken: string | undefined;
+
+/** Access token em memória (mesma interface de antes, sem tocar no localStorage). */
+export const tokenStorage = {
+  get: () => accessToken,
+  set: (value: string) => {
+    accessToken = value;
+  },
+  clear: () => {
+    accessToken = undefined;
+  },
+};
 export const tenantStorage = storageFor(TENANT_KEY);
 const legacyRefreshStorage = storageFor(LEGACY_REFRESH_KEY);
+const legacyTokenStorage = storageFor(LEGACY_TOKEN_KEY);
 
-// Quem usou a etapa 2 ainda tem o refresh antigo salvo: ele não vale mais e não
-// deve ficar exposto no localStorage.
+// Versões antigas deixaram tokens no localStorage: não valem mais e não devem
+// ficar expostos.
 try {
-  if (typeof localStorage !== 'undefined') legacyRefreshStorage.clear();
+  if (typeof localStorage !== 'undefined') {
+    legacyRefreshStorage.clear();
+    legacyTokenStorage.clear();
+  }
 } catch {
   // localStorage indisponível (modo privado restrito): nada a limpar.
 }
@@ -53,6 +72,7 @@ export function saveSession(tokens: SessionTokens): void {
   tokenStorage.set(tokens.accessToken);
   if (tokens.tenantId) tenantStorage.set(tokens.tenantId);
   legacyRefreshStorage.clear();
+  legacyTokenStorage.clear();
 }
 
 /** Limpa a sessão local. O cookie httpOnly só a API apaga (POST /auth/logout). */
@@ -60,6 +80,7 @@ export function clearSession(): void {
   tokenStorage.clear();
   tenantStorage.clear();
   legacyRefreshStorage.clear();
+  legacyTokenStorage.clear();
 }
 
 let sessionExpiredHandler: (() => void) | null = null;
@@ -83,7 +104,9 @@ interface RequestOptions {
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
-  const url = new URL(`${API_URL}${path}`);
+  // API_URL pode ser absoluta (dev: http://localhost:3333/api) ou relativa
+  // (deploy em um serviço só: /api, mesmo domínio do site).
+  const url = new URL(`${API_URL}${path}`, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== '') url.searchParams.set(k, String(v));
@@ -185,7 +208,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   let res = await send(path, options);
 
-  if (res.status === 401 && auth && tokenUsed) {
+  // Sem token (aba recém-aberta) também tenta renovar: o token só vive na memória.
+  if (res.status === 401 && auth) {
     // Outra requisição já renovou a sessão enquanto esta estava em andamento.
     const renewedMeanwhile = tokenStorage.get() !== undefined && tokenStorage.get() !== tokenUsed;
     const outcome: RefreshOutcome = renewedMeanwhile ? 'ok' : await refreshAccessToken();

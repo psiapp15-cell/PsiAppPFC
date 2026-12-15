@@ -1,0 +1,45 @@
+# Blueprint do Render (etapa 6). Um serviço web entrega a API e o site React
+# no mesmo domínio (https://<nome>.onrender.com). Banco: Neon (externo).
+#
+# Nenhum segredo neste arquivo: valores com `sync: false` são pedidos no painel
+# do Render ao criar o Blueprint; JWT_SECRET é gerado pelo próprio Render.
+# Guia completo: docs/deploy.md
+services:
+  - type: web
+    name: psiapp
+    runtime: node
+    plan: free
+    # Mais perto do Neon em São Paulo entre as regiões do Render.
+    region: virginia
+    branch: master
+    # Deploy só quando você clicar em "Manual Deploy" (nada sobe sozinho a cada push).
+    autoDeployTrigger: "off"
+    buildCommand: bash scripts/render-build.sh
+    startCommand: cd backend && node dist/main.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      # Neon: string do POOLER (host com -pooler), com sslmode=require.
+      - key: DATABASE_URL
+        sync: false
+      # Neon: string DIRETA (sem -pooler). Usada só pelas migrations.
+      - key: DIRECT_URL
+        sync: false
+      # Gerado pelo Render (256 bits aleatórios). Trocar derruba todas as sessões.
+      - key: JWT_SECRET
+        generateValue: true
+      # 32 bytes em base64 gerados por você, com cópia guardada fora do Render:
+      # perder ou trocar = prontuários já gravados ficam ilegíveis.
+      - key: MEDICAL_RECORD_KEY
+        sync: false
+      # O Render fica atrás de um proxy: sem isso o HTTPS obrigatório recusa tudo.
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      # true = o build aplica migrations pendentes (nunca apaga dados).
+      - key: MIGRATE_ON_DEPLOY
+        value: "true"
+      # CORS_ORIGIN não é necessário: site e API na mesma origem; a API usa
+      # RENDER_EXTERNAL_URL (definida pelo Render) como origem permitida.

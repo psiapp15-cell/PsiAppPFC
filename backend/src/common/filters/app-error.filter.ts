@@ -61,6 +61,30 @@ function fromPrisma(e: Prisma.PrismaClientKnownRequestError): [number, string, s
   }
 }
 
+/**
+ * Log de erro não tratado sem dados pessoais: erros do Prisma e de validação
+ * costumam trazer os valores da consulta na mensagem (e-mail, texto, ids), então
+ * em produção só vão nome, código e rota. Em desenvolvimento, a pilha completa.
+ */
+function logUnhandled(exception: unknown, requestId?: string) {
+  const name = exception instanceof Error ? exception.name : typeof exception;
+  const code = (exception as { code?: unknown })?.code;
+  if (process.env.NODE_ENV === 'production') {
+    console.error(`[erro não tratado] requestId=${requestId ?? '-'} tipo=${name}${code ? ` code=${String(code)}` : ''}`);
+    return;
+  }
+  console.error(`[erro não tratado] requestId=${requestId ?? '-'}`, exception);
+}
+
+function bodyParserError(exception: unknown): [number, string] | null {
+  const e = exception as { type?: unknown; status?: unknown };
+  if (typeof e?.type !== 'string' || typeof e.status !== 'number') return null;
+  if (e.type === 'entity.too.large') return [413, 'Corpo da requisição grande demais.'];
+  if (e.type === 'entity.parse.failed') return [400, 'JSON inválido.'];
+  if (e.status >= 400 && e.status < 500) return [e.status, 'Requisição inválida.'];
+  return null;
+}
+
 @Catch()
 export class AppErrorFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
@@ -84,6 +108,11 @@ export class AppErrorFilter implements ExceptionFilter {
       if (mapped) return send(mapped[0], mapped[1], { code: mapped[2] });
     }
 
+    // Erros do body-parser (corpo grande, JSON malformado, charset): vêm do Express
+    // com `type` e `status` próprios. Mensagem fixa, sem ecoar o conteúdo enviado.
+    const parser = bodyParserError(exception);
+    if (parser) return send(parser[0], parser[1]);
+
     if (exception instanceof HttpException) {
       const status = exception.getStatus();
       const body = exception.getResponse();
@@ -93,7 +122,7 @@ export class AppErrorFilter implements ExceptionFilter {
       return send(status, status === 404 ? 'Rota não encontrada.' : message);
     }
 
-    console.error(`[erro não tratado] requestId=${requestId ?? '-'}`, exception);
+    logUnhandled(exception, requestId);
     return send(500, 'Erro interno do servidor.');
   }
 }

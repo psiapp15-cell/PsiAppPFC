@@ -16,9 +16,11 @@ function freeSlotsWhere(now: Date) {
   };
 }
 
+// Minimização (LGPD): a busca e o perfil são vistos por qualquer paciente do
+// tenant; o e-mail do psicólogo não vai junto (antes ia, sem uso no front).
 const profileInclude = (now: Date) =>
   ({
-    user: { select: { id: true, name: true, email: true } },
+    user: { select: { id: true, name: true } },
     availabilities: {
       where: freeSlotsWhere(now),
       orderBy: [{ date: 'asc' }, { time: 'asc' }],

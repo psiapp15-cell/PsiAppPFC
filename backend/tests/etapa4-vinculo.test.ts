@@ -90,7 +90,7 @@ describe('vínculo: encerramento', () => {
 
   it('HTTP: paciente e admin não encerram vínculo', async () => {
     for (const role of ['PATIENT', 'ADMIN'] as const) {
-      const token = signAccessToken({ sub: 'u', role, tenantId: 't1' });
+      const token = signAccessToken({ sid: 'fam1', sub: 'u', role, tenantId: 't1' });
       const res = await request(app.getHttpServer())
         .patch('/api/therapeutic-bonds/patients/pat1/end')
         .set('Authorization', `Bearer ${token}`)

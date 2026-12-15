@@ -5,7 +5,8 @@ import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { AppError } from '../../shared/errors/AppError';
-import { getCurrentUser, getUserById, listUsers } from './service';
+import { Throttle } from '@nestjs/throttler';
+import { exportMyData, getCurrentUser, getUserById, listUsers } from './service';
 
 @Controller('users')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -20,6 +21,13 @@ export class UsersController {
   @Get('me')
   me(@Req() req: AuthenticatedRequest) {
     return getCurrentUser(requireTenant(req), requireUserId(req));
+  }
+
+  /** LGPD: cópia dos próprios dados (consulta pesada: limite baixo). */
+  @Get('me/export')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  exportMine(@Req() req: AuthenticatedRequest) {
+    return exportMyData(requireTenant(req), requireUserId(req));
   }
 
   @Get(':id')

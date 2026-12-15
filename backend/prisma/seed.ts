@@ -3,8 +3,10 @@ import bcrypt from 'bcryptjs';
 
 const prisma = new PrismaClient();
 
-// Dados demo. Senha 123456 para todos (o login aceita; o cadastro novo exige a regra do RF-001).
-const DEMO_PASSWORD = '123456';
+import { resolveDemoPassword } from './demo-password';
+
+// Dados demo. Senha: DEMO_PASSWORD; só em desenvolvimento, sem a variável, "123456"
+// (regras em ./demo-password.ts). Em produção exige ALLOW_DEMO_SEED=true + senha forte.
 
 /** Data local (America/Sao_Paulo) daqui a `days` dias, como meia-noite UTC (formato de Availability.date). */
 function localDay(days: number): Date {
@@ -16,11 +18,13 @@ function localDay(days: number): Date {
 async function upsertPsychologist(
   tenantId: string,
   passwordHash: string,
+  rotatePassword: boolean,
   data: { name: string; email: string; crp: string; specialty: string; approach: string; bio: string }
 ) {
   const user = await prisma.user.upsert({
     where: { tenantId_email: { tenantId, email: data.email } },
-    update: {},
+    // Com DEMO_PASSWORD explícita, contas demo já existentes também recebem a senha nova.
+    update: rotatePassword ? { passwordHash, failedLoginAttempts: 0, lockedUntil: null } : {},
     create: { tenantId, name: data.name, email: data.email, passwordHash, role: 'PSYCHOLOGIST' },
   });
   return prisma.psychologistProfile.upsert({
@@ -58,15 +62,18 @@ async function resetFreeSlots(
 }
 
 async function main() {
+  // Valida antes de tocar no banco: produção sem ALLOW_DEMO_SEED ou com senha fraca para aqui.
+  const demo = resolveDemoPassword(process.env);
+  const cost = Number(process.env.BCRYPT_COST) >= 10 ? Number(process.env.BCRYPT_COST) : 12;
   const tenant = await prisma.tenant.upsert({
     where: { slug: 'demo' },
     update: {},
     create: { name: 'Clínica Demo', slug: 'demo' },
   });
 
-  const passwordHash = await bcrypt.hash(DEMO_PASSWORD, 10);
+  const passwordHash = await bcrypt.hash(demo.password, cost);
 
-  const ana = await upsertPsychologist(tenant.id, passwordHash, {
+  const ana = await upsertPsychologist(tenant.id, passwordHash, demo.explicit, {
     name: 'Dra. Ana Costa',
     email: 'ana.costa@email.com',
     crp: 'CRP 06/123456',
@@ -75,7 +82,7 @@ async function main() {
     bio: 'Atendimento focado em ansiedade e estresse.',
   });
 
-  const bruno = await upsertPsychologist(tenant.id, passwordHash, {
+  const bruno = await upsertPsychologist(tenant.id, passwordHash, demo.explicit, {
     name: 'Dr. Bruno Lima',
     email: 'bruno.lima@email.com',
     crp: 'CRP 09/654321',
@@ -86,7 +93,7 @@ async function main() {
 
   const patUser = await prisma.user.upsert({
     where: { tenantId_email: { tenantId: tenant.id, email: 'camila.souza@email.com' } },
-    update: {},
+    update: demo.explicit ? { passwordHash, failedLoginAttempts: 0, lockedUntil: null } : {},
     create: {
       tenantId: tenant.id,
       name: 'Camila Souza',
@@ -115,8 +122,10 @@ async function main() {
 
   console.log('Seed concluído.');
   console.log(`Tenant: ${tenant.slug} (${tenant.id})`);
+  // A senha só aparece no log quando é a padrão de desenvolvimento.
+  const senha = demo.explicit ? 'a definida em DEMO_PASSWORD' : demo.password;
   console.log(
-    `Logins demo (senha ${DEMO_PASSWORD}): ana.costa@email.com e bruno.lima@email.com (psicólogos), camila.souza@email.com (paciente)`
+    `Logins demo (senha ${senha}): ana.costa@email.com e bruno.lima@email.com (psicólogos), camila.souza@email.com (paciente)`
   );
 }
 

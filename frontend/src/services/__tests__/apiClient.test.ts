@@ -163,11 +163,23 @@ describe('apiClient: renovação automática ao receber 401', () => {
     expect(tenantStorage.get()).toBeUndefined();
   });
 
-  it('sem access token guardado: 401 vira erro comum, sem tentar renovar', async () => {
+  it('aba recém-aberta (sem token em memória): 401 renova pelo cookie e repete', async () => {
     clearSession();
-    fetchMock.mockResolvedValueOnce(json(401, { message: 'Token de autenticação ausente ou inválido.' }));
-    await expect(apiRequest('/appointments/me')).rejects.toMatchObject({ status: 401 });
-    expect(calledPaths()).toEqual(['/api/appointments/me']);
+    fetchMock
+      .mockResolvedValueOnce(json(401, { message: 'Token de autenticação ausente ou inválido.' }))
+      .mockResolvedValueOnce(json(200, { accessToken: 'access-da-aba' }))
+      .mockResolvedValueOnce(json(200, []));
+    await expect(apiRequest('/appointments/me')).resolves.toEqual([]);
+    expect(calledPaths()).toEqual(['/api/appointments/me', '/api/auth/refresh', '/api/appointments/me']);
+    expect(tokenStorage.get()).toBe('access-da-aba');
+  });
+
+  it('sem token e sem cookie válido: encerra a sessão local', async () => {
+    clearSession();
+    fetchMock
+      .mockResolvedValueOnce(json(401, {}))
+      .mockResolvedValueOnce(json(401, { code: 'TOKEN_INVALIDO' }));
+    await expect(apiRequest('/appointments/me')).rejects.toMatchObject({ status: 401, code: 'SESSAO_EXPIRADA' });
   });
 
   it('rota pública (login) com 401 não tenta renovar', async () => {
@@ -236,7 +248,7 @@ describe('apiClient: refresh fora do localStorage (etapa 3)', () => {
     expect(localStorage.getItem('psiapp-refresh')).toBeNull();
   });
 
-  it('a renovação nunca grava refresh token no navegador', async () => {
+  it('nenhum token (access ou refresh) vai para o localStorage (etapa 5)', async () => {
     fetchMock
       .mockResolvedValueOnce(json(401, {}))
       .mockResolvedValueOnce(json(200, { accessToken: 'access-2', refreshToken: 'nao-deveria-vir' }))
@@ -245,7 +257,14 @@ describe('apiClient: refresh fora do localStorage (etapa 3)', () => {
     const values = Array.from({ length: localStorage.length }, (_, i) =>
       localStorage.getItem(localStorage.key(i) as string)
     );
-    expect(values).toContain('access-2');
+    expect(values.join(' ')).not.toContain('access-2');
     expect(values.join(' ')).not.toContain('nao-deveria-vir');
+    expect(tokenStorage.get()).toBe('access-2');
+  });
+
+  it('apaga o access token que a etapa 3 deixava no localStorage', async () => {
+    localStorage.setItem('psiapp-token', 'access-antigo');
+    clearSession();
+    expect(localStorage.getItem('psiapp-token')).toBeNull();
   });
 });

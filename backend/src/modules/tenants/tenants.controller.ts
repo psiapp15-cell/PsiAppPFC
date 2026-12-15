@@ -1,6 +1,7 @@
 import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
 import type { AuthenticatedRequest } from '../../common/types/authenticated-request';
-import { requireTenant } from '../../common/http/request-context';
+import { requireTenant, requireUserId } from '../../common/http/request-context';
+import { recordAuditLog } from '../audit/service';
 import { JwtAuthGuard } from '../../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
@@ -25,7 +26,20 @@ export class TenantsController {
 
   @Post()
   @HttpCode(201)
-  create(@Body(new ZodValidationPipe(createTenantSchema)) body: CreateTenantInput) {
-    return createTenant(body);
+  async create(
+    @Req() req: AuthenticatedRequest,
+    @Body(new ZodValidationPipe(createTenantSchema)) body: CreateTenantInput
+  ) {
+    const tenant = await createTenant(body);
+    // Operação administrativa: fica na auditoria do tenant de quem criou.
+    await recordAuditLog({
+      tenantId: requireTenant(req),
+      userId: requireUserId(req),
+      action: 'TENANT_CRIADO',
+      entity: 'Tenant',
+      entityId: tenant.id,
+      metadata: { slug: tenant.slug },
+    });
+    return tenant;
   }
 }

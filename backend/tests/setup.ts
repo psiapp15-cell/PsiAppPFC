@@ -13,5 +13,9 @@ vi.mock('../src/shared/prisma/prismaClient', async () => {
 
 beforeEach(async () => {
   const { prisma } = await import('../src/shared/prisma/prismaClient');
-  resetPrismaMock(prisma as unknown as PrismaMock);
+  const db = prisma as unknown as PrismaMock;
+  resetPrismaMock(db);
+  // JwtAuthGuard confere a sessão do token no banco. Por padrão a sessão está
+  // ativa; os testes de revogação sobrescrevem com null.
+  db.session.findFirst.mockResolvedValue({ id: 's_ativa' });
 });

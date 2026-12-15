@@ -89,6 +89,14 @@ O front chama esta rota sozinho ao receber 401 (ver "Integração frontend"). O 
 ### POST /auth/logout · público (cookie)
 Sem corpo. Revoga a sessão do cookie (e as anteriores da mesma família) e apaga o cookie. Resposta **204** sempre, mesmo sem cookie ou com o access token vencido.
 
+**Etapa 5:** o access token carrega o claim `sid` (família da sessão) e o `JwtAuthGuard` confere no banco a cada chamada: família ativa, mesmo usuário e tenant, papel igual ao atual. Logout, reuso de refresh, troca de senha e mudança de papel invalidam o access token **na hora**. Tokens sem `sid` (emitidos antes) são recusados. Algoritmo fixo HS256.
+
+### POST /auth/password · autenticado — etapa 5
+Body: `{ currentPassword, newPassword }` (nova: 8 a 72 caracteres, letras e números, diferente da atual; campos extras → 400). Resposta: `{ revokedSessions }`. Revoga todas as outras sessões do usuário; a atual continua. Senha atual errada → 400 `SENHA_ATUAL_INCORRETA` e conta como tentativa errada de login (bloqueio do RNE-023 vale). Limite: `AUTH_RATE_LIMIT_PER_MINUTE`. Auditoria `SENHA_ALTERADA`.
+
+### GET /users/me/export · autenticado — etapa 5 (LGPD)
+Cópia dos próprios dados em JSON: conta, perfil, consultas, mensagens enviadas e recebidas, notificações, sessões (data e navegador) e eventos de segurança. Sem hash de senha e sem tokens. O prontuário não entra (pedido ao psicólogo, Resolução CFP 001/2009). Limite 5/min. Auditoria `DADOS_EXPORTADOS`.
+
 ---
 
 ## Psicólogos
@@ -141,7 +149,7 @@ Horários do psicólogo autenticado de hoje (São Paulo) em diante. Cada item tr
 ```
 
 ### GET /availability/:psychologistId · autenticado
-Alias de `GET /scheduling/psychologist/:id`.
+Alias de `GET /scheduling/psychologist/:id`. **Etapa 5:** só horários livres de hoje em diante, com `{ id, psychologistId, date, time, modality }` (antes devolvia também os ocupados e os passados).
 
 ### POST /scheduling · PSYCHOLOGIST, ADMIN
 Body: `{ date, time: "HH:mm", modality?: ONLINE|PRESENCIAL|HIBRIDO, psychologistId? }`.  
@@ -262,6 +270,15 @@ As conversas no formato da doc v2.0 (`/conversations`) ficam para a etapa 4.
 Body: `{ reason?: string (até 500) }`. Resposta: `{ patientId, status: "ENDED", endedAt }`.
 O paciente recebe notificação neutra (sem o motivo); o motivo fica só no `AuditLog` (`THERAPEUTIC_BOND_END`). O prontuário passa a ser só leitura. Um novo aceite de consulta reativa o vínculo.
 Erros: 404 `VINCULO_INEXISTENTE` (sem vínculo ou pendente); 422 já encerrado; 409 `VINCULO_COM_CONSULTAS` (consulta pendente ou confirmada ainda por acontecer); 409 `ALTERACAO_CONCORRENTE`.
+
+## Segurança (etapa 5)
+
+Relatório completo, configuração de produção e riscos residuais: [`seguranca.md`](seguranca.md).
+
+- Busca e perfil de psicólogo não trazem mais o e-mail; `GET /patients` para psicólogo traz só identificação e nome (telefone, nascimento e e-mail só para ADMIN).
+- Corpo JSON até 64 KB (acima: 413); JSON malformado: 400 sem ecoar o conteúdo.
+- Toda resposta sai com `Cache-Control: no-store`, CSP `default-src 'none'`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`; HSTS em produção.
+- Em produção (`ENFORCE_HTTPS`), requisição sem HTTPS → 403 `HTTPS_OBRIGATORIO`.
 
 ## Limite de requisições (RNF-013)
 

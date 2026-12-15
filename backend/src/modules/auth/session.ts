@@ -35,6 +35,8 @@ export interface SessionMeta {
 export interface IssuedSession {
   refreshToken: string;
   expiresAt: Date;
+  /** Vai no access token (claim sid) para o guard conferir a sessão. */
+  familyId: string;
 }
 
 export function generateRefreshToken(): string {
@@ -79,17 +81,18 @@ export async function createSession(
   const now = options.now ?? new Date();
   const refreshToken = generateRefreshToken();
   const expiresAt = sessionExpiry(now);
+  const familyId = options.familyId ?? randomUUID();
   await (options.tx ?? prisma).session.create({
     data: {
       tenantId: user.tenantId,
       userId: user.id,
-      familyId: options.familyId ?? randomUUID(),
+      familyId,
       tokenHash: hashToken(refreshToken),
       expiresAt,
       userAgent: meta.userAgent?.slice(0, 255),
     },
   });
-  return { refreshToken, expiresAt };
+  return { refreshToken, expiresAt, familyId };
 }
 
 /**

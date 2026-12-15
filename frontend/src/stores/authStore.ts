@@ -10,7 +10,7 @@ import {
   readMockAuthFromPath,
   roleFromPath,
 } from '../utils/demoAuth';
-import { setSessionExpiredHandler, tokenStorage } from '../services/apiClient';
+import { refreshAccessToken, setSessionExpiredHandler } from '../services/apiClient';
 import { queryClient } from '../queryClient';
 
 interface AuthState {
@@ -40,14 +40,14 @@ function initialAuthState() {
         const parsed = JSON.parse(raw) as {
           state?: { user?: User | null; isAuthenticated?: boolean };
         };
+        // Modo API: o access token não sobrevive ao recarregar (fica só em
+        // memória). O usuário salvo (dados de exibição, sem segredo) mantém a
+        // tela; a sessão real é conferida logo abaixo pelo cookie (refresh).
         if (parsed.state?.user) {
-          const hasToken = !!tokenStorage.get();
-          if (USE_MOCKS || hasToken) {
-            return {
-              user: parsed.state.user,
-              isAuthenticated: !!parsed.state.isAuthenticated,
-            };
-          }
+          return {
+            user: parsed.state.user,
+            isAuthenticated: !!parsed.state.isAuthenticated,
+          };
         }
       }
     } catch {
@@ -123,9 +123,6 @@ export const useAuthStore = create<AuthState>()(
             merged.user = mockUserForRole(role);
             merged.isAuthenticated = true;
           }
-        } else if (!tokenStorage.get()) {
-          merged.user = null;
-          merged.isAuthenticated = false;
         }
         return merged;
       },
@@ -133,8 +130,7 @@ export const useAuthStore = create<AuthState>()(
   )
 );
 
-// Sessão que não pôde ser renovada (refresh expirado/inválido): volta para o login.
-setSessionExpiredHandler(() => {
+function onSessionExpired() {
   queryClient.clear();
   useAuthStore.setState({ user: null, isAuthenticated: false });
   notifications.show({
@@ -143,4 +139,18 @@ setSessionExpiredHandler(() => {
     title: 'Sessão encerrada',
     message: 'Sua sessão expirou. Entre novamente para continuar.',
   });
-});
+}
+
+// Sessão que não pôde ser renovada (refresh expirado/inválido): volta para o login.
+setSessionExpiredHandler(onSessionExpired);
+
+/**
+ * Modo API, página recarregada com usuário salvo: confere a sessão pelo cookie
+ * já na abertura (o access token não foi guardado). Cookie inválido = login.
+ * Sem conexão: mantém a tela; a próxima chamada tenta de novo.
+ */
+export async function restoreSession(): Promise<void> {
+  if (USE_MOCKS || !useAuthStore.getState().isAuthenticated) return;
+  const outcome = await refreshAccessToken();
+  if (outcome === 'invalid') onSessionExpired();
+}

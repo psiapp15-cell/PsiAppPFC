@@ -18,7 +18,13 @@ import { AppError } from '../../shared/errors/AppError';
 import { Throttle } from '@nestjs/throttler';
 import { env } from '../../config/env';
 import * as authService from './service';
-import { loginSchema, registerSchema, type LoginInput } from './schemas';
+import {
+  changePasswordSchema,
+  loginSchema,
+  registerSchema,
+  type ChangePasswordInput,
+  type LoginInput,
+} from './schemas';
 import { REFRESH_COOKIE, REFRESH_COOKIE_PATH, type SessionMeta } from './session';
 
 /** Atributos do cookie do refresh (doc: httpOnly, Secure, SameSite=Strict). */
@@ -98,6 +104,18 @@ export class AuthController {
     } finally {
       clearRefreshCookie(res);
     }
+  }
+
+  /** Troca de senha; derruba as outras sessões do usuário. */
+  @Post('password')
+  @Throttle({ default: { limit: env.AUTH_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } })
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  changePassword(
+    @Req() req: AuthenticatedRequest,
+    @Body(new ZodValidationPipe(changePasswordSchema)) body: ChangePasswordInput
+  ) {
+    return authService.changePassword(requireTenant(req), requireUserId(req), req.user!.sid, body);
   }
 
   @Get('me')
