@@ -291,7 +291,9 @@ model AuditLog {
   tenant Tenant @relation(fields: [tenantId], references: [id])
   user   User?  @relation(fields: [userId], references: [id])
 
+  // Somente inserção: trigger audit_log_append_only (migration 20261216120000).
   @@index([tenantId])
+  @@index([userId, createdAt])
 }
 
 /// Sessão de login (RF-002, etapa 3). O refresh token é opaco, vai só em cookie

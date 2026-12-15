@@ -45,10 +45,17 @@ export const envSchema = z
     // Atrás de proxy (Render, Nginx) o IP real vem do X-Forwarded-For.
     // Informe quantos proxies confiar (0 = nenhum).
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
+    // Recusa requisições que não chegaram por HTTPS (confere req.secure, que atrás
+    // de proxy depende de TRUST_PROXY_HOPS). Padrão: ligado em produção.
+    ENFORCE_HTTPS: z.preprocess(
+      (v) => (v === '' || v === undefined ? undefined : String(v).toLowerCase() === 'true'),
+      z.boolean().optional()
+    ),
   })
   .transform((env) => ({
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
+    ENFORCE_HTTPS: env.ENFORCE_HTTPS ?? env.NODE_ENV === 'production',
     CORS_ORIGIN: env.CORS_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173'),
   }))
   .superRefine((env, ctx) => {

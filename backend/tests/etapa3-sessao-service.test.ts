@@ -166,7 +166,12 @@ describe('sessão: renovação no service', () => {
     );
     db.session.updateMany.mockResolvedValue({ count: 1 });
     const res = await authService.refresh('token', {}, NOW);
-    expect(verifyAccessToken(res.accessToken)).toEqual({ sub: 'u1', role: 'PSYCHOLOGIST', tenantId: 't1' });
+    expect(verifyAccessToken(res.accessToken)).toEqual({
+      sub: 'u1',
+      role: 'PSYCHOLOGIST',
+      tenantId: 't1',
+      sid: 'fam-1',
+    });
     expect(res.refreshToken).toBeTruthy();
   });
 });

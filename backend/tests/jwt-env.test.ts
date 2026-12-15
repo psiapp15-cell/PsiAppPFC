@@ -3,12 +3,27 @@ import jwt from 'jsonwebtoken';
 import { signAccessToken, verifyAccessToken } from '../src/shared/utils/jwt';
 import { corsOrigin, env, envSchema } from '../src/config/env';
 
-const identity = { sub: 'u1', role: 'PATIENT', tenantId: 't1' };
+const identity = { sub: 'u1', role: 'PATIENT', tenantId: 't1', sid: 'fam1' };
 
 describe('tokens tipados', () => {
   it('access é aceito como access', () => {
     const token = signAccessToken(identity);
     expect(verifyAccessToken(token)).toEqual(identity);
+  });
+
+  it('token sem sid (emitido antes da etapa 5) é recusado', () => {
+    const legacy = jwt.sign({ sub: 'u1', role: 'PATIENT', tenantId: 't1', typ: 'access' }, env.JWT_SECRET, {
+      expiresIn: '15m',
+    });
+    expect(() => verifyAccessToken(legacy)).toThrow();
+  });
+
+  it('algoritmo fixo: token "none" ou com outro algoritmo é recusado', () => {
+    const body = { ...identity, typ: 'access' };
+    const none = jwt.sign(body, '', { algorithm: 'none' } as jwt.SignOptions);
+    expect(() => verifyAccessToken(none)).toThrow();
+    const hs512 = jwt.sign(body, env.JWT_SECRET, { algorithm: 'HS512', expiresIn: '15m' });
+    expect(() => verifyAccessToken(hs512)).toThrow();
   });
 
   it('refresh JWT antigo (typ refresh, etapa 2) é recusado como access', () => {

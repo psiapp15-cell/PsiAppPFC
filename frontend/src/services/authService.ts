@@ -1,6 +1,6 @@
 import { TENANT_ID, USE_MOCKS } from '../config/runtime';
 import { apiRequest, clearSession, saveSession } from './apiClient';
-import { delay } from './http';
+import { ApiError, delay } from './http';
 import { currentPatient, currentPsychologist } from '../mocks/data';
 import type {
   ApiUserRole,
@@ -88,4 +88,31 @@ export async function logout(): Promise<void> {
   } catch {
     // ignora: o usuário já saiu localmente.
   }
+}
+
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
+/** Troca de senha (POST /auth/password). A API derruba as outras sessões do usuário. */
+export async function changePassword(input: ChangePasswordRequest): Promise<{ revokedSessions: number }> {
+  if (USE_MOCKS) {
+    if (input.currentPassword.length === 0) {
+      throw new ApiError('Senha atual incorreta.', { status: 400, code: 'SENHA_ATUAL_INCORRETA' });
+    }
+    return delay({ revokedSessions: 0 }, 400);
+  }
+  return apiRequest('/auth/password', { method: 'POST', body: input });
+}
+
+/** LGPD: cópia dos próprios dados (GET /users/me/export), baixada como JSON. */
+export async function exportMyData(): Promise<unknown> {
+  if (USE_MOCKS) {
+    return delay(
+      { generatedAt: new Date().toISOString(), notes: ['Modo demonstração: sem dados reais.'] },
+      300
+    );
+  }
+  return apiRequest('/users/me/export');
 }

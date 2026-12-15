@@ -171,9 +171,9 @@ describe('prontuário: leitura e escrita', () => {
 
 describe('prontuário: HTTP', () => {
   const http = () => request(app.getHttpServer());
-  const patient = signAccessToken({ sub: 'u_pat', role: 'PATIENT', tenantId: 't1' });
-  const admin = signAccessToken({ sub: 'u_adm', role: 'ADMIN', tenantId: 't1' });
-  const psychologist = signAccessToken({ sub: 'u_psy', role: 'PSYCHOLOGIST', tenantId: 't1' });
+  const patient = signAccessToken({ sid: 'fam1', sub: 'u_pat', role: 'PATIENT', tenantId: 't1' });
+  const admin = signAccessToken({ sid: 'fam1', sub: 'u_adm', role: 'ADMIN', tenantId: 't1' });
+  const psychologist = signAccessToken({ sid: 'fam1', sub: 'u_psy', role: 'PSYCHOLOGIST', tenantId: 't1' });
 
   it.each([
     ['paciente', patient],

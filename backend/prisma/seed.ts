@@ -58,6 +58,13 @@ async function resetFreeSlots(
 }
 
 async function main() {
+  // Contas demo com senha conhecida (123456): nunca em produção.
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error(
+      'Seed de demonstração recusado em produção (cria contas com senha 123456). ' +
+        'Para um ambiente de apresentação, defina ALLOW_DEMO_SEED=true de forma consciente.'
+    );
+  }
   const tenant = await prisma.tenant.upsert({
     where: { slug: 'demo' },
     update: {},

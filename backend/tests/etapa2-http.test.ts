@@ -9,8 +9,8 @@ import { signAccessToken } from '../src/shared/utils/jwt';
 /** Etapa 2: formato único de erro (doc 22.3) e RBAC das rotas novas. */
 const db = prisma as unknown as PrismaMock;
 
-const patient = signAccessToken({ sub: 'u_pat', role: 'PATIENT', tenantId: 't1' });
-const psychologist = signAccessToken({ sub: 'u_psy', role: 'PSYCHOLOGIST', tenantId: 't1' });
+const patient = signAccessToken({ sid: 'fam1', sub: 'u_pat', role: 'PATIENT', tenantId: 't1' });
+const psychologist = signAccessToken({ sid: 'fam1', sub: 'u_psy', role: 'PSYCHOLOGIST', tenantId: 't1' });
 
 const http = () => request(app.getHttpServer());
 

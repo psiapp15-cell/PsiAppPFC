@@ -9,10 +9,12 @@ build/
 **/build/
 *.tsbuildinfo
 
-# Env (keep .env.example)
+# Env (keep .env.example). Qualquer variante (.env.production, .env.neon...) fica fora.
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+*.pem
+*.key
 
 # Logs
 *.log

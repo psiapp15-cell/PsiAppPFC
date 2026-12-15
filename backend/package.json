@@ -48,5 +48,11 @@
     "tsx": "^4.19.2",
     "typescript": "^5.6.3",
     "vitest": "^2.1.9"
+  },
+  "overrides": {
+    "body-parser": "1.20.9",
+    "multer": "2.5.0",
+    "qs": "6.17.2",
+    "file-type": "21.3.2"
   }
 }

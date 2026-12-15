@@ -12,9 +12,12 @@ function isAdult(birthDate: Date, now = new Date()): boolean {
 }
 
 // RF-001: mínimo de 8 caracteres com letras e números.
+// Máximo de 72: o bcrypt ignora o que passa de 72 bytes, e senhas enormes
+// custariam CPU à toa (DoS).
 const passwordSchema = z
   .string()
   .min(8, 'A senha deve ter ao menos 8 caracteres')
+  .max(72, 'A senha pode ter no máximo 72 caracteres')
   .regex(/[A-Za-z]/, 'A senha deve conter letras')
   .regex(/\d/, 'A senha deve conter números');
 
@@ -53,10 +56,23 @@ export const registerSchema = z
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('E-mail inválido'),
-  password: z.string().min(1, 'Senha obrigatória'),
+  password: z.string().min(1, 'Senha obrigatória').max(72, 'Senha inválida'),
   // Opcional: desambigua quando o mesmo e-mail existe em mais de um tenant.
   tenantId: z.string().min(1).optional(),
 });
 
+/** Troca de senha (usuário autenticado). */
+export const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Informe a senha atual').max(72),
+    newPassword: passwordSchema,
+  })
+  .strict()
+  .refine((v) => v.currentPassword !== v.newPassword, {
+    path: ['newPassword'],
+    message: 'A nova senha precisa ser diferente da atual',
+  });
+
+export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
