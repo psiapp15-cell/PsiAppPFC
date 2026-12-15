@@ -22,4 +22,9 @@
   width: 46px;
   height: 46px;
   border-radius: 14px;
+  background: var(--tile-bg);
+}
+
+:global([data-mantine-color-scheme='dark']) .iconWrap {
+  background: color-mix(in srgb, var(--tile-fg) 20%, transparent);
 }

@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Box, Group, Stack, Text } from '@mantine/core';
 import { IconBrandMantine } from '@tabler/icons-react';
 import classes from './AuthShell.module.css';
+import { ColorSchemeToggle } from '../components/common/ColorSchemeToggle';
 
 interface AuthShellProps {
   title: string;
@@ -35,7 +36,10 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
         </Text>
       </Box>
 
-      <Box className={classes.formArea}>
+      <Box className={classes.formArea} pos="relative">
+        <Box pos="absolute" top={20} right={20}>
+          <ColorSchemeToggle size={38} />
+        </Box>
         <Box className={classes.card}>
           <Text fz={26} fw={800} mb={4}>
             {title}

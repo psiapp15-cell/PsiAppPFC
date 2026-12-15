@@ -13,6 +13,20 @@ const psiGreen: MantineColorsTuple = [
   '#2c5934',
 ];
 
+// Tons escuros (modo noturno), alinhados às variáveis --psi-* do tema escuro.
+const dark: MantineColorsTuple = [
+  '#e9e6e1',
+  '#c9c4bc',
+  '#a8a29a',
+  '#7d786f',
+  '#3a423d',
+  '#2f3632',
+  '#232925',
+  '#181c1a',
+  '#131614',
+  '#0e100f',
+];
+
 const psiTeal: MantineColorsTuple = [
   '#e7f2f2',
   '#d3e3e4',
@@ -47,18 +61,20 @@ export const theme = createTheme({
   colors: {
     psiGreen,
     psiTeal,
+    dark,
   },
   white: '#ffffff',
   black: '#1f1f1f',
 });
 
+// Valores vêm das variáveis CSS de styles/global.css, que trocam no modo noturno.
 export const palette = {
-  bg: '#F7F3ED',
-  green: '#5F7F62',
-  greenDark: '#2F5D50',
-  teal: '#2F6F73',
-  card: '#FFFFFF',
-  textPrimary: '#1F1F1F',
-  textSecondary: '#6F6A64',
-  border: '#E6DED4',
+  bg: 'var(--psi-bg)',
+  green: 'var(--psi-green)',
+  greenDark: 'var(--psi-green-dark)',
+  teal: 'var(--psi-teal)',
+  card: 'var(--psi-card)',
+  textPrimary: 'var(--psi-text)',
+  textSecondary: 'var(--psi-text-2)',
+  border: 'var(--psi-border)',
 };

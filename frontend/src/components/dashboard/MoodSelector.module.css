@@ -3,7 +3,7 @@
   align-items: center;
   gap: 8px;
   padding: 9px 16px;
-  background: #fff;
+  background: var(--psi-card);
   border: 1px solid var(--psi-border);
   border-radius: 999px;
   color: var(--psi-text);

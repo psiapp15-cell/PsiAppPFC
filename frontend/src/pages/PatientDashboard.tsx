@@ -48,7 +48,7 @@ export function PatientDashboard() {
             px={16}
             h={44}
             style={{
-              background: '#fff',
+              background: palette.card,
               border: `1px solid ${palette.border}`,
               borderRadius: 999,
             }}
@@ -58,7 +58,7 @@ export function PatientDashboard() {
               Sáb. 13 Ago
             </Text>
           </Group>
-          <ActionIcon variant="white" radius="xl" size={44} color="gray">
+          <ActionIcon variant="default" radius="xl" size={44}>
             <IconSearch size={18} />
           </ActionIcon>
         </Group>

@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import { Box, SimpleGrid, Text, UnstyledButton } from '@mantine/core';
 import {
   IconActivity,
@@ -33,7 +34,10 @@ export function QuickAccessCard() {
           const Icon = item.icon;
           return (
             <UnstyledButton key={item.label} className={classes.tile}>
-              <Box className={classes.iconWrap} style={{ background: item.bg }}>
+              <Box
+                className={classes.iconWrap}
+                style={{ '--tile-bg': item.bg, '--tile-fg': item.fg } as CSSProperties}
+              >
                 <Icon size={22} color={item.fg} stroke={1.8} />
               </Box>
               <Text fz={12} fw={500} ta="center">

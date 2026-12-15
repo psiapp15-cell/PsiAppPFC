@@ -99,7 +99,7 @@ export function NotificationBell({ audience }: { audience: 'patient' | 'psycholo
                     aria-label={n.title}
                     style={{
                       borderLeft: `3px solid ${KIND_COLOR[n.kind]}`,
-                      background: n.read ? undefined : '#F4F8F3',
+                      background: n.read ? undefined : 'var(--psi-unread)',
                       cursor: goes || !n.read ? 'pointer' : 'default',
                     }}
                     onClick={() => {
