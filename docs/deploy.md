@@ -19,21 +19,55 @@ Com o mesmo domínio, o cookie de sessão (`httpOnly`, `Secure`, `SameSite=Stric
 
 ---
 
+## Roteiro rápido (faça nesta ordem)
+
+Tempo total: cerca de 1 hora na primeira vez. Cada passo tem uma seção com os detalhes.
+
+| # | Onde | O que fazer | Seção |
+|---|---|---|---|
+| 1 | GitHub | Fazer o merge do pull request da etapa 6 na `master` | 0 |
+| 2 | Neon | Criar um banco vazio e copiar duas strings de conexão | 1 |
+| 3 | Seu PC | Gerar a chave do prontuário | 2 |
+| 4 | Render | Criar o serviço pelo Blueprint e colar 3 valores | 3 |
+| 5 | Seu PC | Rodar o seed com uma senha forte de demonstração | 4 |
+| 6 | Navegador | Conferir a lista de verificação | 6 |
+| 7 | UptimeRobot | (opcional) Manter o serviço acordado | 7 |
+| 8 | E-mail | Mandar aos orientadores o link e as contas | 11 |
+
+### Onde guardar cada valor
+
+Use um gerenciador de senhas (Bitwarden, 1Password, o do navegador) ou, no mínimo, um arquivo **fora** da pasta do projeto. Nenhum destes valores vai para o GitHub.
+
+| Valor | Gerado em | Usado em | Se perder |
+|---|---|---|---|
+| `DATABASE_URL` (pooled) | Neon | Render e seed | copiar de novo no Neon |
+| `DIRECT_URL` (direta) | Neon | Render e seed | copiar de novo no Neon |
+| `MEDICAL_RECORD_KEY` | seu PC (passo 2) | Render | **prontuários gravados ficam ilegíveis para sempre** |
+| `DEMO_PASSWORD` | você escolhe | seed; enviar aos orientadores | rodar o seed com uma senha nova |
+| `JWT_SECRET` | Render (automático) | Render | nada grave: todos precisam entrar de novo |
+
 ## 0. Antes de começar
 
-- [ ] O código das etapas 4, 5 e 6 está na branch `master` do GitHub (o Render publica a `master`).
+- [ ] Merge na `master`: no GitHub, abra o pull request da branch `etapa6-deploy-render`, confira se a aba **Checks** está verde (CI) e clique em **Merge pull request**. O Render publica só a `master`.
 - [ ] Conta no [Neon](https://console.neon.tech) com acesso ao projeto do PsiApp.
-- [ ] Conta no [Render](https://render.com), entrando com o GitHub que tem acesso ao repositório `psiapp15-cell/PsiAppPFC`.
-- [ ] Node 20+ na sua máquina (para gerar a chave e rodar o seed).
+- [ ] Conta no [Render](https://render.com). Entre com **GitHub** (a conta `psiapp15-cell`), para o Render enxergar o repositório.
+- [ ] Node 20+ na sua máquina (`node -v` no terminal), para gerar a chave e rodar o seed.
 
 ## 1. Banco no Neon
 
-Use um banco **separado** do que a equipe usa em desenvolvimento. Assim as migrations e as contas de demonstração não afetam ninguém.
+Use um banco **separado** do que você usa em desenvolvimento. Assim os testes do dia a dia não bagunçam o que os orientadores veem, e vice-versa.
 
-1. Crie o banco **vazio**: um projeto novo no Neon (ex.: `psiapp-producao`, região São Paulo) ou, no projeto atual, **Branches → New Branch** com a opção **schema only** (sem dados). Evite um branch comum copiado do `main`: ele traria junto as contas de teste da equipe (com senha `123456`) e o que mais estiver lá. Abaixo, esse banco é chamado de `producao`.
+1. Crie o banco **vazio**: um projeto novo no Neon (ex.: `psiapp-producao`, região São Paulo) ou, no projeto atual, **Branches → New Branch** com a opção **schema only** (sem dados). Evite um branch comum copiado do `main`: ele traria junto as contas de teste de desenvolvimento (com senha `123456`) e o que mais estiver lá. Abaixo, esse banco é chamado de `producao`.
 2. Em **Connection Details** do branch `producao`, copie duas strings (ambas com `sslmode=require`):
    - **Pooled connection** (host com `-pooler`): vai em `DATABASE_URL`.
    - **Direct connection** (host sem `-pooler`): vai em `DIRECT_URL`.
+
+   No painel do Neon há um seletor **Connection pooling** (liga/desliga): ligado mostra a pooled, desligado mostra a direta. Exemplo do formato (valores fictícios):
+
+   ```
+   pooled:  postgresql://usuario:SENHA@ep-nome-123456-pooler.sa-east-1.aws.neon.tech/neondb?sslmode=require
+   direta:  postgresql://usuario:SENHA@ep-nome-123456.sa-east-1.aws.neon.tech/neondb?sslmode=require
+   ```
 3. Guarde as duas num lugar seguro (gerenciador de senhas). **Não** coloque em arquivo do repositório.
 
 ## 2. Gerar a chave do prontuário
@@ -68,7 +102,9 @@ O arquivo `render.yaml` na raiz descreve o serviço.
 
    Se preferir aplicar as migrations você mesmo antes (seção 5), defina `MIGRATE_ON_DEPLOY=false` antes de confirmar.
 
-4. Acompanhe em **Logs**. Sucesso quando aparecer `PsiApp API ouvindo em ...` e o status ficar **Live**.
+   Os outros campos (nome `psiapp`, plano Free, região) já vêm preenchidos. O nome do serviço define o endereço: se `psiapp` já estiver em uso, o Render acrescenta letras (ex.: `psiapp-x1y2.onrender.com`). O endereço final aparece no topo da página do serviço.
+
+4. Acompanhe em **Logs**. O primeiro build leva de 5 a 10 minutos. Sucesso quando aparecer `PsiApp API ouvindo em ...` e o status ficar **Live**.
 
 Se o painel recusar o campo `autoDeployTrigger`, troque-o por `autoDeploy: false` no `render.yaml` (formato antigo do Render).
 
@@ -177,7 +213,16 @@ Opcionais (padrões bons): `BCRYPT_COST` (12), `SESSION_TTL_DAYS` (7), `LOGIN_MA
 | Primeiro acesso demora ~50 s | serviço grátis hibernado | seção 7 |
 | Seed responde "recusado" ou "DEMO_PASSWORD fraca" | proteção do seed em produção | seção 4 |
 
-## 11. Depois da banca
+## 11. Mensagem para os orientadores (modelo)
+
+> Link: https://<seu-serviço>.onrender.com
+> Paciente: camila.souza@email.com · Psicólogos: ana.costa@email.com e bruno.lima@email.com
+> Senha (todas): <DEMO_PASSWORD>
+> O primeiro acesso pode levar até 1 minuto (servidor gratuito). Os dados são fictícios.
+
+Mande a senha por um canal privado (e-mail direto ou mensagem), não em grupo aberto nem no repositório.
+
+## 12. Depois da banca
 
 - Trocar a senha das contas demo (seed com outra `DEMO_PASSWORD`) ou apagar o branch `producao` do Neon.
 - Suspender o serviço no Render se não for mais usado.
