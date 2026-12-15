@@ -104,7 +104,9 @@ interface RequestOptions {
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
-  const url = new URL(`${API_URL}${path}`);
+  // API_URL pode ser absoluta (dev: http://localhost:3333/api) ou relativa
+  // (deploy em um serviço só: /api, mesmo domínio do site).
+  const url = new URL(`${API_URL}${path}`, window.location.origin);
   if (query) {
     for (const [k, v] of Object.entries(query)) {
       if (v !== undefined && v !== '') url.searchParams.set(k, String(v));

@@ -47,6 +47,16 @@ export const envSchema = z
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
     // Recusa requisições que não chegaram por HTTPS (confere req.secure, que atrás
     // de proxy depende de TRUST_PROXY_HOPS). Padrão: ligado em produção.
+    // Etapa 6 (deploy em um serviço): a API entrega também o build do front.
+    // Padrão: ligado em produção. WEB_DIST_DIR muda a pasta (padrão ../frontend/dist).
+    SERVE_WEB: z.preprocess(
+      (v) => (v === '' || v === undefined ? undefined : String(v).toLowerCase() === 'true'),
+      z.boolean().optional()
+    ),
+    WEB_DIST_DIR: z.string().optional(),
+    // Definida pelo Render no serviço (https://<nome>.onrender.com). Com front e
+    // API no mesmo domínio, vira o CORS_ORIGIN padrão.
+    RENDER_EXTERNAL_URL: z.string().url().optional(),
     ENFORCE_HTTPS: z.preprocess(
       (v) => (v === '' || v === undefined ? undefined : String(v).toLowerCase() === 'true'),
       z.boolean().optional()
@@ -56,7 +66,10 @@ export const envSchema = z
     ...env,
     COOKIE_SECURE: env.COOKIE_SECURE ?? env.NODE_ENV === 'production',
     ENFORCE_HTTPS: env.ENFORCE_HTTPS ?? env.NODE_ENV === 'production',
-    CORS_ORIGIN: env.CORS_ORIGIN ?? (env.NODE_ENV === 'production' ? '' : 'http://localhost:5173'),
+    SERVE_WEB: env.SERVE_WEB ?? env.NODE_ENV === 'production',
+    CORS_ORIGIN:
+      env.CORS_ORIGIN ||
+      (env.NODE_ENV === 'production' ? (env.RENDER_EXTERNAL_URL ?? '') : 'http://localhost:5173'),
   }))
   .superRefine((env, ctx) => {
     // SameSite=None sem Secure é recusado pelos navegadores.

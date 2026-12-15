@@ -40,6 +40,10 @@ Diagrama: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/deci
 
 Diagnóstico, divergências com a documentação v2.0 e plano por etapas: [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) · andamento: [`docs/proximos-passos.md`](docs/proximos-passos.md).
 
+## Publicação (Render + Neon)
+
+Site e API no mesmo domínio, num serviço do Render; banco no Neon. Passo a passo, variáveis de ambiente e contas de demonstração: [`docs/deploy.md`](docs/deploy.md).
+
 ## Como rodar (apresentação)
 
 ### 1. Demo rápida (mocks — sem banco)
