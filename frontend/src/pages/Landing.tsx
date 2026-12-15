@@ -14,6 +14,8 @@ const features = [
   { icon: IconCalendarHeart, title: 'Agenda simples', desc: 'Marque em poucos cliques.' },
 ];
 
+import { ColorSchemeToggle } from '../components/common/ColorSchemeToggle';
+
 export function Landing() {
   return (
     <Box style={{ minHeight: '100vh', background: palette.bg }}>
@@ -28,6 +30,7 @@ export function Landing() {
           </Text>
         </Group>
         <Group gap={10}>
+          <ColorSchemeToggle size={38} />
           <Button component={Link} to="/login" variant="subtle" color="psiGreen" radius="xl">
             Entrar
           </Button>

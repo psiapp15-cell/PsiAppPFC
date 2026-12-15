@@ -8,6 +8,7 @@ export * from './availability';
 export * from './appointment';
 export * from './notification';
 export * from './message';
+export * from './medicalRecord';
 
 // ----------------------------------------------------------------------------
 // Tipos exclusivos do dashboard do paciente (visuais, sem equivalente na API).

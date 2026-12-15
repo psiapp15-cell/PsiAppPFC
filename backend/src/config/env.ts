@@ -35,6 +35,16 @@ export const envSchema = z
     // Tenant usado no cadastro público quando o front não informa tenantId
     // (provisório até a remodelagem de tenants da etapa 3: PÚBLICO/AUTÔNOMO/CLÍNICA).
     PUBLIC_TENANT_SLUG: z.string().min(1).default('demo'),
+    // Etapa 4 (prontuário): chave AES-256 em base64 (32 bytes). Obrigatória em produção;
+    // fora dela, sem valor, a API usa uma chave fixa de desenvolvimento.
+    MEDICAL_RECORD_KEY: z.string().optional(),
+    // RNF-013: requisições por minuto por IP, por rota. Login e cadastro usam o
+    // limite menor (o bloqueio de conta do RNE-023 continua valendo por cima).
+    RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(10).max(10_000).default(300),
+    AUTH_RATE_LIMIT_PER_MINUTE: z.coerce.number().int().min(3).max(1000).default(20),
+    // Atrás de proxy (Render, Nginx) o IP real vem do X-Forwarded-For.
+    // Informe quantos proxies confiar (0 = nenhum).
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   })
   .transform((env) => ({
     ...env,
@@ -71,6 +81,13 @@ export const envSchema = z
         code: z.ZodIssueCode.custom,
         path: ['BCRYPT_COST'],
         message: 'BCRYPT_COST mínimo em produção é 10.',
+      });
+    }
+    if (!env.MEDICAL_RECORD_KEY || Buffer.from(env.MEDICAL_RECORD_KEY, 'base64').length !== 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['MEDICAL_RECORD_KEY'],
+        message: 'MEDICAL_RECORD_KEY precisa ser uma chave de 32 bytes em base64 em produção.',
       });
     }
     if (env.CORS_ORIGIN.trim() === '' || env.CORS_ORIGIN.split(',').some((o) => o.trim() === '*')) {

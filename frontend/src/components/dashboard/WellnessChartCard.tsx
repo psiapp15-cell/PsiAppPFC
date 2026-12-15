@@ -38,7 +38,7 @@ export function WellnessChartCard() {
           px={12}
           py={6}
           style={{
-            background: '#fff',
+            background: palette.card,
             border: `1px solid ${palette.border}`,
             borderRadius: 999,
           }}
@@ -99,7 +99,7 @@ export function WellnessChartCard() {
               cx={p.x}
               cy={p.y}
               r={i === pts.length - 1 ? 5.5 : 3.5}
-              fill="#fff"
+              fill={palette.card}
               stroke="#5F9E6E"
               strokeWidth={2.5}
             />
@@ -107,7 +107,7 @@ export function WellnessChartCard() {
 
           {/* marcador do dia atual */}
           <g transform={`translate(${last.x - 28}, ${last.y - 40})`}>
-            <rect width="56" height="26" rx="8" fill={palette.greenDark} />
+            <rect width="56" height="26" rx="8" fill="#2F5D50" />
             <text
               x="28"
               y="17"
@@ -141,7 +141,7 @@ export function WellnessChartCard() {
         p={14}
         wrap="nowrap"
         style={{
-          background: 'rgba(95,127,98,0.08)',
+          background: 'var(--psi-soft)',
           borderRadius: 16,
         }}
       >

@@ -10,6 +10,7 @@ import {
   Stack,
   Text,
   ThemeIcon,
+  UnstyledButton,
 } from '@mantine/core';
 import {
   IconBell,
@@ -222,7 +223,14 @@ export function PsychologistDashboard() {
         )}
         <SimpleGrid cols={{ base: 1, sm: 2, lg: 3 }} spacing="md">
           {linkedPatients.map((p) => (
-            <Group key={p.id} gap={12} wrap="nowrap" className="psi-card" p="md">
+            <UnstyledButton
+              key={p.id}
+              className="psi-card"
+              p="md"
+              aria-label={`Abrir prontuário de ${p.name}`}
+              onClick={() => navigate(`/psychologist/record?paciente=${encodeURIComponent(p.id)}`)}
+            >
+            <Group gap={12} wrap="nowrap">
               <Avatar src={p.avatar || null} radius="xl" size={48} color="grape">
                 {initialOf(p.name)}
               </Avatar>
@@ -234,7 +242,9 @@ export function PsychologistDashboard() {
                   {p.focus} • {p.sessions} sessões
                 </Text>
               </Box>
+              <IconChevronRight size={16} color={palette.textSecondary} />
             </Group>
+            </UnstyledButton>
           ))}
         </SimpleGrid>
       </Box>

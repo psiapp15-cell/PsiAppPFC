@@ -216,6 +216,9 @@ model TherapeuticBond {
   @@index([tenantId])
 }
 
+/// Registro de prontuário (RF-015, etapa 4). Imutável: não há edição nem
+/// exclusão; correções entram como adendo (`addendumOfId`). `content` guarda
+/// o texto cifrado com AES-256-GCM (ver shared/crypto/medical-record-cipher.ts).
 model MedicalRecord {
   id             String   @id @default(cuid())
   tenantId       String
@@ -223,6 +226,8 @@ model MedicalRecord {
   patientId      String
   psychologistId String
   content        String
+  /// Registro original quando este é um adendo (migration 20261215120000).
+  addendumOfId   String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
@@ -230,9 +235,12 @@ model MedicalRecord {
   bond         TherapeuticBond     @relation(fields: [bondId], references: [id])
   patient      PatientProfile      @relation(fields: [patientId], references: [id])
   psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id])
+  addendumOf   MedicalRecord?      @relation("Addendum", fields: [addendumOfId], references: [id], onDelete: Restrict)
+  addenda      MedicalRecord[]     @relation("Addendum")
 
   @@index([tenantId])
   @@index([bondId])
+  @@index([addendumOfId])
 }
 
 model Message {

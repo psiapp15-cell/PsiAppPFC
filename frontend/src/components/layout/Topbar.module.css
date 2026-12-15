@@ -8,7 +8,7 @@
   gap: 24px;
   height: 76px;
   padding: 0 28px;
-  background: rgba(247, 243, 237, 0.85);
+  background: var(--psi-topbar-bg);
   backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--psi-border);
 }
@@ -48,11 +48,6 @@
 .navItemActive:hover {
   background: var(--psi-green);
   color: #fff;
-}
-
-.search input {
-  background: #fff;
-  border-color: var(--psi-border);
 }
 
 .profile {

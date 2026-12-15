@@ -1,25 +1,22 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
-  ActionIcon,
   Avatar,
   Box,
   Group,
   Menu,
   Text,
-  TextInput,
   UnstyledButton,
 } from '@mantine/core';
 import {
   IconBrandMantine,
   IconChevronDown,
   IconLogout,
-  IconSearch,
-  IconSettings,
 } from '@tabler/icons-react';
 import { useAuthStore } from '../../stores/authStore';
 import { palette } from '../../theme';
 import classes from './Topbar.module.css';
 import { NotificationBell } from './NotificationBell';
+import { ColorSchemeToggle } from '../common/ColorSchemeToggle';
 
 const patientNav = [
   { label: 'Início', to: '/patient/dashboard' },
@@ -71,18 +68,8 @@ export function Topbar() {
       </Group>
 
       <Group gap={14} wrap="nowrap">
-        <TextInput
-          placeholder="Buscar psicólogo, temas..."
-          leftSection={<IconSearch size={16} />}
-          radius="xl"
-          w={240}
-          className={classes.search}
-          visibleFrom="xl"
-        />
+        <ColorSchemeToggle />
         {user && <NotificationBell audience={user.role} />}
-        <ActionIcon variant="subtle" radius="xl" size={42} color="gray">
-          <IconSettings size={20} />
-        </ActionIcon>
 
         <Menu position="bottom-end" radius="md" shadow="md" width={200}>
           <Menu.Target>

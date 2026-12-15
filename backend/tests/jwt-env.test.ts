@@ -32,11 +32,21 @@ describe('variáveis de ambiente em produção', () => {
     expect(paths).toEqual(expect.arrayContaining(['JWT_SECRET', 'CORS_ORIGIN', 'BCRYPT_COST']));
   });
 
+  it('recusa produção sem chave do prontuário ou com chave de tamanho errado', () => {
+    const base = { NODE_ENV: 'production', JWT_SECRET: strong, CORS_ORIGIN: 'https://psiapp.example' };
+    for (const MEDICAL_RECORD_KEY of [undefined, Buffer.alloc(16).toString('base64')]) {
+      const r = envSchema.safeParse({ ...base, MEDICAL_RECORD_KEY });
+      expect(r.success).toBe(false);
+      expect(r.success ? [] : r.error.issues.map((i) => i.path[0])).toContain('MEDICAL_RECORD_KEY');
+    }
+  });
+
   it('aceita configuração forte', () => {
     const r = envSchema.safeParse({
       NODE_ENV: 'production',
       JWT_SECRET: strong,
       CORS_ORIGIN: 'https://psiapp.example',
+      MEDICAL_RECORD_KEY: Buffer.alloc(32, 7).toString('base64'),
     });
     expect(r.success).toBe(true);
     // Em produção o cookie de sessão é Secure por padrão.

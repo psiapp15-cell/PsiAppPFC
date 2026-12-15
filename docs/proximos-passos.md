@@ -9,7 +9,7 @@ Atualizado em 13/12/2026 (retomada, etapa 3, item 1 concluído). Diagnóstico co
 | 1 | Correções que impedem o funcionamento + segurança grave | **Concluída** (30/11/2026; validada no Neon em 13/12/2026, 15/15) |
 | 2 | Concluir o que está parcial (integração front ↔ API) | **Concluída** (13/12/2026), com 2 itens movidos (ver abaixo) |
 | 3 | Remodelagem de domínio prevista na doc v2.0 | **Em andamento**: item 1 (sessão segura) concluído em 13/12/2026 |
-| 4 | Funcionalidades pendentes (prontuário, LGPD, clínicas, rotinas...) | Pendente |
+| 4 | Funcionalidades pendentes (prontuário, LGPD, clínicas, rotinas...) | **Em andamento**: prontuário e encerramento de vínculo concluídos em 15/12/2026; limite de requisições e CI (etapa 6) adiantados |
 | 5 | Testes com banco real, E2E, carga | Pendente |
 | 6 | Qualidade, CI, Swagger, deploy, revisão da doc | Pendente |
 
