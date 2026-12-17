@@ -266,13 +266,6 @@ export const recentHistory: HistoryItem[] = [
   },
 ];
 
-export const selfCare = {
-  current: 7,
-  total: 10,
-  message: 'Você está indo bem!',
-  hint: 'Continue assim com seus hábitos de autocuidado.',
-};
-
 /* ------------------------------------------------------------------ */
 /* Dados do psicólogo (demonstração — sem dados clínicos reais)        */
 /* ------------------------------------------------------------------ */

@@ -1,9 +1,10 @@
-import { useState } from 'react';
 import { Alert, Anchor, Box, Checkbox, Group, Modal, Stack, Text, ThemeIcon } from '@mantine/core';
 import { IconAlertTriangle, IconBuildingHospital, IconPhone, IconAmbulance } from '@tabler/icons-react';
 import { palette } from '../../theme';
+import { useAuthStore } from '../../stores/authStore';
+import { useDoneToday, useSelfCareStore } from '../../stores/selfCareStore';
 
-const activities = [
+export const selfCareActivities = [
   {
     id: 'respiracao',
     title: 'Respiração quadrada',
@@ -38,7 +39,9 @@ interface ModalProps {
 
 /** Sugestões de autocuidado (conteúdo geral, não substitui o acompanhamento). */
 export function ActivitiesModal({ opened, onClose }: ModalProps) {
-  const [done, setDone] = useState<string[]>([]);
+  const userId = useAuthStore((s) => s.user?.id ?? 'anon');
+  const done = useDoneToday(userId);
+  const toggle = useSelfCareStore((s) => s.toggle);
 
   return (
     <Modal opened={opened} onClose={onClose} title="Atividades de autocuidado" radius="lg" centered size="lg">
@@ -46,22 +49,18 @@ export function ActivitiesModal({ opened, onClose }: ModalProps) {
         <Text fz={13} c={palette.textSecondary}>
           Pequenas práticas para o dia a dia. Marque as que você fez hoje.
         </Text>
-        {activities.map((a) => (
+        {selfCareActivities.map((a) => (
           <Checkbox
             key={a.id}
             color="psiGreen"
             checked={done.includes(a.id)}
-            onChange={(e) =>
-              setDone((cur) =>
-                e.currentTarget.checked ? [...cur, a.id] : cur.filter((id) => id !== a.id)
-              )
-            }
+            onChange={() => toggle(userId, a.id)}
             label={<Text fw={600} fz={14}>{a.title}</Text>}
             description={a.description}
           />
         ))}
         <Text fz={12} c={palette.textSecondary}>
-          {done.length} de {activities.length} feitas hoje. Essas sugestões não substituem o acompanhamento com seu
+          {done.length} de {selfCareActivities.length} feitas hoje. Essas sugestões não substituem o acompanhamento com seu
           psicólogo.
         </Text>
       </Stack>
