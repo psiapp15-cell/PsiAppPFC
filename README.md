@@ -1,6 +1,6 @@
 # PsiApp
 
-Plataforma web para conectar **pacientes** e **psicólogos**: busca de profissionais, solicitação de consultas, gestão de disponibilidade e acompanhamento de status — projeto de Engenharia de Software (7º período).
+Plataforma web para conectar **pacientes** e **psicólogos**: busca de profissionais, solicitação de consultas, gestão de disponibilidade e acompanhamento de status — projeto de Engenharia de Software (8º período).
 
 ## Proposta do aplicativo
 
