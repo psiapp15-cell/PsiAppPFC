@@ -1,8 +1,10 @@
+import { useNavigate } from 'react-router-dom';
 import { Box, Button, Group, Text, ThemeIcon } from '@mantine/core';
 import { IconArrowRight, IconHeadset } from '@tabler/icons-react';
 import { palette } from '../../theme';
 
 export function SupportBar() {
+  const navigate = useNavigate();
   return (
     <Box
       className="psi-card"
@@ -18,7 +20,7 @@ export function SupportBar() {
             Precisa de ajuda agora?
           </Text>
           <Text fz={13} c={palette.textSecondary}>
-            Converse com um psicólogo disponível
+            Encontre um psicólogo com atendimento on-line. Em crise, ligue CVV 188 ou SAMU 192.
           </Text>
         </Box>
       </Group>
@@ -27,6 +29,7 @@ export function SupportBar() {
         radius="xl"
         size="md"
         rightSection={<IconArrowRight size={18} />}
+        onClick={() => navigate('/patient/search?modalidade=online')}
       >
         Ver psicólogos on-line
       </Button>

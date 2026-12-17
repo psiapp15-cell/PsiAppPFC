@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
 import { Avatar, Badge, Box, Button, Group, Skeleton, Stack, Text } from '@mantine/core';
-import { IconCalendar, IconClock, IconSearch, IconVideo } from '@tabler/icons-react';
+import { IconCalendar, IconClock, IconMessage, IconSearch } from '@tabler/icons-react';
 import { nextAppointment } from '../../mocks/data';
 import { palette } from '../../theme';
 import { USE_MOCKS } from '../../config/runtime';
@@ -109,6 +109,7 @@ function ApiAppointmentCard() {
 }
 
 function MockAppointmentCard() {
+  const navigate = useNavigate();
   const appt = nextAppointment;
 
   return (
@@ -150,11 +151,22 @@ function MockAppointmentCard() {
       </Group>
 
       <Group grow gap={12}>
-        <Button variant="default" radius="xl" size="md">
+        <Button
+          variant="default"
+          radius="xl"
+          size="md"
+          onClick={() => navigate('/patient/appointments/confirmadas')}
+        >
           Ver detalhes
         </Button>
-        <Button radius="xl" size="md" color="psiGreen" leftSection={<IconVideo size={18} />}>
-          Entrar na consulta
+        <Button
+          radius="xl"
+          size="md"
+          color="psiGreen"
+          leftSection={<IconMessage size={18} />}
+          onClick={() => navigate('/patient/messages')}
+        >
+          Mensagem
         </Button>
       </Group>
     </Box>

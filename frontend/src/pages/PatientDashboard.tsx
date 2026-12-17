@@ -15,6 +15,14 @@ import { SupportBar } from '../components/dashboard/SupportBar';
 import { useAuthStore } from '../stores/authStore';
 import { palette } from '../theme';
 
+/** Ex.: "Qua. 16 Dez" (data de hoje, no fuso do navegador). */
+function todayLabel(d = new Date()): string {
+  const weekday = d.toLocaleDateString('pt-BR', { weekday: 'short' }).replace('.', '');
+  const month = d.toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
+  const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+  return `${cap(weekday)}. ${d.getDate()} ${cap(month)}`;
+}
+
 export function PatientDashboard() {
   const navigate = useNavigate();
   const { user } = useAuthStore();
@@ -55,10 +63,16 @@ export function PatientDashboard() {
           >
             <IconCalendar size={18} color={palette.green} />
             <Text fz={14} fw={500}>
-              Sáb. 13 Ago
+              {todayLabel()}
             </Text>
           </Group>
-          <ActionIcon variant="default" radius="xl" size={44}>
+          <ActionIcon
+            variant="default"
+            radius="xl"
+            size={44}
+            aria-label="Buscar psicólogos"
+            onClick={() => navigate('/patient/search')}
+          >
             <IconSearch size={18} />
           </ActionIcon>
         </Group>

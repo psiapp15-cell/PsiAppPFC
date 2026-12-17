@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Alert,
   Box,
@@ -25,8 +26,10 @@ import {
   specialtyOptions,
   weekdayOptions,
 } from '../mocks/data';
-import type { PsychologistFilters } from '../types';
+import type { Modality, PsychologistFilters } from '../types';
 import { palette } from '../theme';
+
+const MODALITIES: Modality[] = ['online', 'presencial', 'hibrido'];
 
 const initialFilters: PsychologistFilters = {
   specialty: '',
@@ -44,7 +47,12 @@ const initialFilters: PsychologistFilters = {
 const SHOW_PROFILE_FILTERS = USE_MOCKS;
 
 export function PatientSearch() {
-  const [filters, setFilters] = useState<PsychologistFilters>(initialFilters);
+  const [params] = useSearchParams();
+  // Atalhos do painel abrem a busca já filtrada (ex.: ?modalidade=online).
+  const [filters, setFilters] = useState<PsychologistFilters>(() => {
+    const m = params.get('modalidade');
+    return MODALITIES.includes(m as Modality) ? { ...initialFilters, modality: m as Modality } : initialFilters;
+  });
   const [page, setPage] = useState(1);
   const { data: result, isPending, isError, refetch } = usePsychologistSearch(filters, page);
   const data = result?.items ?? [];

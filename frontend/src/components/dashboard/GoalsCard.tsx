@@ -3,10 +3,8 @@ import {
   IconHeartbeat,
   IconMoon,
   IconSparkles,
-  IconChevronRight,
 } from '@tabler/icons-react';
 import { goals } from '../../mocks/data';
-import { palette } from '../../theme';
 
 const icons = [IconHeartbeat, IconMoon, IconSparkles];
 
@@ -17,12 +15,6 @@ export function GoalsCard() {
         <Text fw={700} fz={16}>
           Seus objetivos
         </Text>
-        <Group gap={2} style={{ cursor: 'pointer' }}>
-          <Text fz={12} fw={500} c={palette.green}>
-            Ver todos
-          </Text>
-          <IconChevronRight size={14} color={palette.green} />
-        </Group>
       </Group>
 
       <Stack gap="lg">
