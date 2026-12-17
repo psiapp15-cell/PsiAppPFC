@@ -1,21 +1,25 @@
-import { Avatar, Badge, Box, Group, Stack, Text, ThemeIcon } from '@mantine/core';
+import { useNavigate } from 'react-router-dom';
+import { Avatar, Badge, Box, Group, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core';
 import { IconChevronRight, IconLungs } from '@tabler/icons-react';
 import { recentHistory, psychologist } from '../../mocks/data';
 import { palette } from '../../theme';
 
 export function RecentHistoryCard() {
+  const navigate = useNavigate();
   return (
     <Box className="psi-card" p="lg" h="100%">
       <Group justify="space-between" mb="md">
         <Text fw={700} fz={16}>
           Histórico Recente
         </Text>
-        <Group gap={2} style={{ cursor: 'pointer' }}>
-          <Text fz={12} fw={500} c={palette.green}>
-            Ver tudo
-          </Text>
-          <IconChevronRight size={14} color={palette.green} />
-        </Group>
+        <UnstyledButton onClick={() => navigate('/patient/appointments/realizadas')}>
+          <Group gap={2}>
+            <Text fz={12} fw={500} c={palette.green}>
+              Ver tudo
+            </Text>
+            <IconChevronRight size={14} color={palette.green} />
+          </Group>
+        </UnstyledButton>
       </Group>
 
       <Stack gap={14}>

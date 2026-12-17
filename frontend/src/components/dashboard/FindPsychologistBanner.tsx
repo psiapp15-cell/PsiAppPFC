@@ -1,3 +1,4 @@
+import { useNavigate } from 'react-router-dom';
 import { Box, Button, Group, Stack, Text } from '@mantine/core';
 import {
   IconCircleCheck,
@@ -14,6 +15,7 @@ const benefits = [
 ];
 
 export function FindPsychologistBanner() {
+  const navigate = useNavigate();
   return (
     <Box className={classes.banner}>
       <Box className={classes.content}>
@@ -43,6 +45,7 @@ export function FindPsychologistBanner() {
           radius="xl"
           size="md"
           leftSection={<IconCircleCheck size={18} />}
+          onClick={() => navigate('/patient/search')}
         >
           Encontrar psicólogo
         </Button>

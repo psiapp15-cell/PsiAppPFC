@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { Box, Button, RingProgress, Stack, Text } from '@mantine/core';
+import { ActivitiesModal } from './SelfCareModals';
 import { selfCare } from '../../mocks/data';
 import { palette } from '../../theme';
 
 export function SelfCareJourneyCard() {
   const pct = (selfCare.current / selfCare.total) * 100;
+  const [open, setOpen] = useState(false);
 
   return (
     <Box className="psi-card" p="lg" h="100%">
@@ -34,10 +37,11 @@ export function SelfCareJourneyCard() {
         <Text fz={12} c={palette.textSecondary} ta="center" px="sm">
           {selfCare.hint}
         </Text>
-        <Button variant="light" color="psiGreen" radius="xl" mt="sm" fullWidth>
+        <Button variant="light" color="psiGreen" radius="xl" mt="sm" fullWidth onClick={() => setOpen(true)}>
           Ver atividades
         </Button>
       </Stack>
+      <ActivitiesModal opened={open} onClose={() => setOpen(false)} />
     </Box>
   );
 }
