@@ -36,11 +36,12 @@ export function GoalsCard() {
                     {goal.label}
                   </Text>
                 </Group>
-                <Text fz={13} fw={700} c={goal.color}>
+                <Text fz={13} fw={700}>
                   {goal.progress}%
                 </Text>
               </Group>
               <Progress
+                aria-label={goal.label}
                 value={goal.progress}
                 radius="xl"
                 size="md"

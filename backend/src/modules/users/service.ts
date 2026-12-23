@@ -40,9 +40,23 @@ export async function exportMyData(tenantId: string, userId: string, now = new D
     select: {
       ...publicSelect,
       updatedAt: true,
+      emailReminders: true,
+      consents: { select: { document: true, version: true, acceptedAt: true, ip: true } },
       patientProfile: { select: { id: true, phone: true, birthDate: true, createdAt: true } },
       psychologistProfile: {
-        select: { id: true, crp: true, specialty: true, approach: true, bio: true, createdAt: true },
+        select: {
+          id: true,
+          crp: true,
+          specialty: true,
+          approach: true,
+          bio: true,
+          sessionPriceCents: true,
+          city: true,
+          state: true,
+          ageRange: true,
+          careNotes: true,
+          createdAt: true,
+        },
       },
     },
   });
@@ -108,7 +122,7 @@ export async function exportMyData(tenantId: string, userId: string, now = new D
     sessions,
     securityEvents: events,
     notes: [
-      'Prontuário clínico não incluído: solicite ao seu psicólogo (Resolução CFP 001/2009).',
+      'Prontuário clínico não incluído: peça em Minha conta > Privacidade (Resolução CFP 001/2009).',
       'Senha e tokens de acesso nunca são exportados.',
     ],
   };

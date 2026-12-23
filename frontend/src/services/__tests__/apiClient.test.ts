@@ -147,6 +147,16 @@ describe('apiClient: renovação automática ao receber 401', () => {
     ]);
   });
 
+  it('limite de requisições na renovação (429) não encerra a sessão', async () => {
+    const expired = vi.fn();
+    setSessionExpiredHandler(expired);
+    fetchMock.mockResolvedValueOnce(json(401, {})).mockResolvedValueOnce(json(429, {}));
+
+    await expect(apiRequest('/appointments/me')).rejects.toMatchObject({ code: 'SEM_CONEXAO' });
+    expect(expired).not.toHaveBeenCalled();
+    expect(tokenStorage.get()).toBe('access-1');
+  });
+
   it('refresh recusado: limpa a sessão, avisa o authStore e lança SESSAO_EXPIRADA', async () => {
     const onExpired = vi.fn();
     setSessionExpiredHandler(onExpired);

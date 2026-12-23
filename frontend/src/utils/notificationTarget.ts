@@ -14,6 +14,7 @@ const PSYCHOLOGIST: Record<NotificationKind, string | null> = {
   cancel: '/psychologist/schedule',
   expire: '/psychologist/schedule',
   message: '/psychologist/messages',
+  record: '/psychologist/account',
   system: null,
 };
 
@@ -25,6 +26,7 @@ const PATIENT: Record<NotificationKind, string | null> = {
   cancel: '/patient/appointments/encerradas',
   expire: '/patient/appointments/encerradas',
   message: '/patient/messages',
+  record: '/patient/account',
   system: null,
 };
 

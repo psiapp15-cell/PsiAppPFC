@@ -101,6 +101,8 @@ interface RequestOptions {
   query?: Record<string, string | number | boolean | undefined>;
   /** false em rotas públicas (login, cadastro): não envia token nem tenta renovar. */
   auth?: boolean;
+  /** true devolve o texto da resposta sem interpretar como JSON (ex.: CSV). */
+  raw?: boolean;
 }
 
 function buildUrl(path: string, query?: RequestOptions['query']): string {
@@ -166,7 +168,8 @@ async function doRefresh(): Promise<RefreshOutcome> {
     await wait(CONCURRENT_REFRESH_RETRY_MS);
     res = await postRefresh();
   }
-  if (!res) return 'network';
+  // 429 e 5xx são passageiros: não encerram a sessão de quem está usando.
+  if (!res || res.status === 429 || res.status >= 500) return 'network';
   if (!res.ok) return 'invalid';
   const data = (await res.json().catch(() => null)) as { accessToken?: string } | null;
   if (!data?.accessToken) return 'invalid';
@@ -233,5 +236,6 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 
   if (res.status === 204) return undefined as T;
   const text = await res.text();
+  if (options.raw) return text as T;
   return (text ? JSON.parse(text) : undefined) as T;
 }

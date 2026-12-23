@@ -26,6 +26,7 @@ const KIND_COLOR: Record<NotificationKind, string> = {
   expire: '#E8833A',
   reschedule: '#7950F2',
   message: '#2F6F73',
+  record: '#2F6F73',
   system: '#6F6A64',
 };
 
@@ -52,8 +53,9 @@ export function NotificationBell({ audience }: { audience: 'patient' | 'psycholo
       opened={opened}
       onChange={setOpened}
     >
-      <Popover.Target>
-        <Indicator label={unread > 9 ? '9+' : unread} size={18} color="red" offset={6} disabled={unread === 0}>
+      <Indicator label={unread > 9 ? '9+' : unread} size={18} color="red" offset={6} disabled={unread === 0}>
+        {/* O alvo é o botão: os atributos ARIA do Popover não valem numa div. */}
+        <Popover.Target>
           <ActionIcon
             variant="subtle"
             radius="xl"
@@ -64,8 +66,8 @@ export function NotificationBell({ audience }: { audience: 'patient' | 'psycholo
           >
             <IconBell size={20} />
           </ActionIcon>
-        </Indicator>
-      </Popover.Target>
+        </Popover.Target>
+      </Indicator>
       <Popover.Dropdown p={0}>
         <Group justify="space-between" px="md" py="sm" style={{ borderBottom: `1px solid ${palette.border}` }}>
           <Text fw={700} fz={14}>

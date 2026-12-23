@@ -1,4 +1,4 @@
-import { psychologists } from '../mocks/data';
+import { maxPriceCap, psychologists } from '../mocks/data';
 import type { Psychologist, PsychologistFilters } from '../types';
 import { ApiError, delay } from './http';
 import { USE_MOCKS } from '../config/runtime';
@@ -22,14 +22,16 @@ export interface PsychologistPage {
 
 /**
  * Filtros que a API aceita (RF-010: lista fechada no backend; parâmetro fora
- * dela responde 400). Localização e faixa de valor ainda não existem no perfil
- * do backend (etapa 3) e por isso não são enviados.
+ * dela responde 400). `maxPrice` 0 ou acima do teto significa "qualquer valor".
  */
 export function toApiSearchQuery(filters: PsychologistFilters, page = 1, pageSize = SEARCH_PAGE_SIZE) {
   return {
     specialty: filters.specialty || undefined,
     modality: filters.modality !== 'all' ? filters.modality : undefined,
     weekday: filters.weekday || undefined,
+    city: filters.city?.trim() || undefined,
+    state: filters.state || undefined,
+    maxPrice: filters.maxPrice > 0 && filters.maxPrice < maxPriceCap ? filters.maxPrice : undefined,
     page,
     pageSize,
   };

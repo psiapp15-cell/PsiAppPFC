@@ -13,6 +13,8 @@ export default defineConfig((configEnv) =>
       setupFiles: ['./src/test/setup.ts'],
       include: ['src/**/*.test.{ts,tsx}'],
       css: false,
+      // Piso abaixo do valor atual: o CI falha se a cobertura cair.
+      coverage: { include: ['src/**'], reporter: ['text-summary', 'json-summary'], thresholds: { lines: 50 } },
     },
   })
   )

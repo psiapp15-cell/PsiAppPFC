@@ -134,7 +134,7 @@ Cobertura dos testes novos de segurança: sessão revogada derruba o access toke
 
 | Gravidade | Item | Recomendação |
 |---|---|---|
-| MÉDIA | **Recuperação de senha por e-mail não existe.** Quem esquece a senha depende do administrador. | Implementar com provedor de e-mail: token aleatório de uso único, guardado como hash, validade de 30 min, resposta igual para e-mail existente ou não. |
+| MÉDIA | ~~Recuperação de senha por e-mail não existe.~~ **Resolvido em 22/12/2026** (depende de `RESEND_API_KEY` em produção). | Implementar com provedor de e-mail: token aleatório de uso único, guardado como hash, validade de 30 min, resposta igual para e-mail existente ou não. |
 | MÉDIA | Sem MFA para administrador e psicólogo (quem acessa prontuário). | TOTP obrigatório para esses papéis. |
 | MÉDIA | Dependências que exigem versão maior: `@nestjs/core` 10 (moderada), `zod` 3 (alta: memória com coleções enormes; a API não recebe listas e o corpo é limitado a 64 KB), `react-router` 6 (alta: open redirect via `<Link>`/`navigate` com caminho do atacante; o app só usa caminhos fixos). Só em desenvolvimento: `vitest`/`esbuild`. | Planejar Nest 11, zod 4 e React Router 7 com testes de regressão. |
 | MÉDIA | Isolamento entre tenants depende de cada consulta filtrar `tenantId` (manual). | Row Level Security no PostgreSQL ou extensão do Prisma que injete o tenant. |
@@ -143,7 +143,7 @@ Cobertura dos testes novos de segurança: sessão revogada derruba o access toke
 | BAIXA | Limite de requisições em memória: com várias instâncias, cada uma conta separado. | Armazenamento compartilhado (Redis) para o throttler. |
 | BAIXA | Mensagens e dados cadastrais ficam em texto no banco (só o prontuário é cifrado na aplicação); dependem da criptografia em disco do Neon. | Avaliar cifrar o corpo das mensagens. |
 | BAIXA | Chave do prontuário em variável de ambiente, sem rotação. | KMS/secret manager e rotação com recifragem. |
-| BAIXA | Retenção: notificações e auditoria não têm expurgo automático; não há exclusão de conta (eliminação, LGPD art. 18, VI), que precisa respeitar a guarda de 5 anos do prontuário. | Definir política de retenção com a equipe/jurídico e implementar. |
+| BAIXA | Retenção: notificações e auditoria não têm expurgo automático; a exclusão de conta foi implementada em 22/12/2026, com anonimização e guarda do prontuário. | Definir política de retenção com a equipe/jurídico e implementar. |
 | BAIXA | Contas demo com senha `123456` existem no banco se o seed já foi rodado. | Remover ou trocar a senha antes de qualquer dado real. |
 | BAIXA | CSP do front depende da hospedagem. | Aplicar os cabeçalhos da seção 7. |
 | BAIXA | Backups. | Ativar e testar a restauração (PITR) no Neon. |

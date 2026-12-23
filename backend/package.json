@@ -13,7 +13,9 @@
     "prisma:seed": "tsx prisma/seed.ts",
     "test": "vitest",
     "test:run": "vitest run",
-    "test:neon": "node scripts/test-neon-integration.mjs"
+    "test:coverage": "vitest run --coverage",
+    "test:neon": "node scripts/test-neon-integration.mjs",
+    "test:carga": "node scripts/teste-de-carga.mjs"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"
@@ -43,6 +45,7 @@
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^22.9.0",
     "@types/supertest": "^7.2.0",
+    "@vitest/coverage-v8": "^2.1.9",
     "prisma": "^5.22.0",
     "supertest": "^7.2.2",
     "tsx": "^4.19.2",

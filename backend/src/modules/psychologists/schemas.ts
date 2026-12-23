@@ -13,6 +13,9 @@ export const ALLOWED_SEARCH_PARAMS = [
   'weekday',
   'date',
   'period',
+  'city',
+  'state',
+  'maxPrice',
   'sort',
   'page',
   'pageSize',
@@ -56,7 +59,11 @@ export const searchPsychologistsSchema = z
       .transform((v) => normalize(v))
       .pipe(z.enum(['manha', 'tarde', 'noite']))
       .optional(),
-    sort: z.enum(['proxima', 'nome']).default('proxima'),
+    city: z.string().trim().min(1).max(80).optional(),
+    state: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/).optional(),
+    // Em reais. Quem não informou valor fica de fora quando o filtro é usado.
+    maxPrice: z.coerce.number().min(0).max(10_000).optional(),
+    sort: z.enum(['proxima', 'nome', 'valor']).default('proxima'),
     page: z.coerce.number().int().min(1).default(1),
     pageSize: z.coerce.number().int().min(1).max(50).default(DEFAULT_PAGE_SIZE),
   })

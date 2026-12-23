@@ -4,7 +4,7 @@ import { notificationTarget } from '../utils/notificationTarget';
 import { useMarkNotificationRead } from './usePsychologistConsole';
 
 /** Clique numa notificação: marca como lida e abre a tela relacionada. */
-export function useOpenNotification(audience: UserRole) {
+export function useOpenNotification(audience: Exclude<UserRole, 'clinic'>) {
   const navigate = useNavigate();
   const markOne = useMarkNotificationRead(audience);
 

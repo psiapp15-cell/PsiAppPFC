@@ -17,6 +17,9 @@ import { TherapeuticBondsModule } from './modules/therapeutic-bonds/therapeutic-
 import { MedicalRecordsModule } from './modules/medical-records/medical-records.module';
 import { MessagesModule } from './modules/messages/messages.module';
 import { NotificationsModule } from './modules/notifications/notifications.module';
+import { AccountModule } from './modules/account/account.module';
+import { ClinicModule } from './modules/clinic/clinic.module';
+import { DashboardModule } from './modules/dashboard/dashboard.module';
 import { AuditModule } from './modules/audit/audit.module';
 
 @Module({
@@ -30,6 +33,10 @@ import { AuditModule } from './modules/audit/audit.module';
     }),
     PrismaModule,
     AuthModule,
+    // Antes de Users e Tenants: rotas fixas (users/me/...) vêm antes de :id.
+    AccountModule,
+    ClinicModule,
+    DashboardModule,
     UsersModule,
     PatientsModule,
     PsychologistsModule,

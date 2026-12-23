@@ -2,6 +2,8 @@
 
 Atualizado em 13/12/2026 (retomada, etapa 3, item 1 concluído). Diagnóstico completo e plano detalhado em [`retomada-diagnostico-e-plano.md`](retomada-diagnostico-e-plano.md).
 
+> **22/12/2026:** os 25 requisitos funcionais, os testes E2E e o teste de carga foram concluídos. A situação atual está no [`README`](../README.md); o texto abaixo é o registro de 13 a 15/12.
+
 ## Situação das etapas
 
 | Etapa | Tema | Situação |

@@ -12,6 +12,7 @@ const patientInput = registerSchema.parse({
   name: 'Camila',
   email: 'Camila@Ex.com',
   password: 'senha1234',
+  acceptTerms: true,
 });
 
 describe('cadastro: validação (schema)', () => {

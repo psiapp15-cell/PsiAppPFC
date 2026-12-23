@@ -3,6 +3,7 @@ import { Box, Stack, Tooltip, UnstyledButton } from '@mantine/core';
 import {
   IconCalendarEvent,
   IconClock,
+  IconHistory,
   IconHome,
   IconInbox,
   IconLayoutDashboard,
@@ -10,6 +11,8 @@ import {
   IconMessageCircle,
   IconReportMedical,
   IconSearch,
+  IconShieldCheck,
+  IconUsers,
   type Icon,
 } from '@tabler/icons-react';
 import { useAuthStore } from '../../stores/authStore';
@@ -21,11 +24,13 @@ type Item = {
   to: string;
 };
 
+// "Minha conta" fica no menu do avatar, para a barra caber no celular.
 const patientItems: Item[] = [
   { label: 'Início', icon: IconHome, to: '/patient/dashboard' },
   { label: 'Minhas consultas', icon: IconCalendarEvent, to: '/patient/appointments' },
   { label: 'Encontrar psicólogos', icon: IconSearch, to: '/patient/search' },
   { label: 'Mensagens', icon: IconMessageCircle, to: '/patient/messages' },
+  { label: 'Histórico', icon: IconHistory, to: '/patient/history' },
 ];
 
 const psychologistItems: Item[] = [
@@ -35,14 +40,23 @@ const psychologistItems: Item[] = [
   { label: 'Disponibilidade', icon: IconClock, to: '/psychologist/availability' },
   { label: 'Mensagens', icon: IconMessageCircle, to: '/psychologist/messages' },
   { label: 'Prontuário', icon: IconReportMedical, to: '/psychologist/record' },
+  { label: 'Histórico', icon: IconHistory, to: '/psychologist/history' },
 ];
+
+const clinicItems: Item[] = [
+  { label: 'Equipe', icon: IconUsers, to: '/clinic/team' },
+  { label: 'Agenda', icon: IconCalendarEvent, to: '/clinic/agenda' },
+  { label: 'Auditoria', icon: IconShieldCheck, to: '/clinic/audit' },
+];
+
+const ITEMS = { patient: patientItems, psychologist: psychologistItems, clinic: clinicItems };
 
 export function Sidebar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
   const { pathname } = useLocation();
 
-  const items = user?.role === 'psychologist' ? psychologistItems : patientItems;
+  const items = ITEMS[user?.role ?? 'patient'];
 
   return (
     <Box component="nav" className={classes.sidebar}>

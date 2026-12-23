@@ -26,7 +26,7 @@ jobs:
       - run: npm ci
       - run: npx prisma generate
       - run: npx tsc --noEmit -p tsconfig.json
-      - run: npm run test:run
+      - run: npm run test:coverage
       - run: npm run build
       # Falha só com vulnerabilidade crítica em dependência de produção.
       - run: npm audit --omit=dev --audit-level=critical
@@ -45,6 +45,58 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run test:run
+      - run: npm run test:coverage
       - run: npm run build
       - run: npm audit --omit=dev --audit-level=critical
+
+  # API compilada + site + PostgreSQL de verdade, sem mocks.
+  ponta-a-ponta:
+    name: Integração, E2E e acessibilidade
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: psiapp
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/psiapp
+      DIRECT_URL: postgresql://postgres:postgres@localhost:5432/psiapp
+      NODE_ENV: development
+      SERVE_WEB: 'true'
+      APP_URL: http://localhost:3333
+      RATE_LIMIT_PER_MINUTE: '10000'
+      AUTH_RATE_LIMIT_PER_MINUTE: '1000'
+      MAIL_LOG: ${{ github.workspace }}/api.log
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium firefox webkit
+      - run: npm ci && VITE_USE_MOCKS=false VITE_API_URL=/api npm run build
+        working-directory: frontend
+      - run: npm ci && npx prisma generate && npm run build
+        working-directory: backend
+      - run: npx prisma migrate deploy && npm run prisma:seed
+        working-directory: backend
+      - name: Sobe a API
+        working-directory: backend
+        run: |
+          node dist/main.js > "$MAIL_LOG" 2>&1 &
+          timeout 60 bash -c 'until curl -fs http://localhost:3333/health; do sleep 1; done'
+      - run: npm run test:neon
+      - run: npm run test:e2e
+        env:
+          E2E_ALL: '1'
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: relatorio-playwright
+          path: playwright-report

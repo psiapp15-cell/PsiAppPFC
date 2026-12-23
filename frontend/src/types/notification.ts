@@ -8,6 +8,7 @@ export type NotificationKind =
   | 'expire'
   | 'reschedule'
   | 'message'
+  | 'record'
   | 'system';
 
 export interface InternalNotification {

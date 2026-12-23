@@ -68,3 +68,13 @@
     display: none;
   }
 }
+
+/* Telas de 320 px: só o nome, para os botões caberem sem rolagem lateral. */
+@media (max-width: 400px) {
+  .topbar {
+    padding-inline: 14px;
+  }
+  .logoMark {
+    display: none;
+  }
+}

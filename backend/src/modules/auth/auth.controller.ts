@@ -7,7 +7,6 @@ import {
   Req,
   Res,
   UseGuards,
-  UsePipes,
 } from '@nestjs/common';
 import type { CookieOptions, Request, Response } from 'express';
 import type { AuthenticatedRequest } from '../../common/types/authenticated-request';
@@ -59,9 +58,8 @@ export class AuthController {
   @Post('register')
   @Throttle({ default: { limit: env.AUTH_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } })
   @HttpCode(201)
-  @UsePipes(new ZodValidationPipe(registerSchema))
-  register(@Body() body: unknown) {
-    return authService.register(body as Parameters<typeof authService.register>[0]);
+  register(@Body(new ZodValidationPipe(registerSchema)) body: unknown, @Req() req: Request) {
+    return authService.register(body as Parameters<typeof authService.register>[0], req.ip);
   }
 
   /** Resposta: { user, accessToken }. O refresh vai só no cookie httpOnly. */
@@ -80,7 +78,7 @@ export class AuthController {
 
   /** Lê o cookie, rotaciona a sessão e devolve { accessToken } com cookie novo. */
   @Post('refresh')
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @Throttle({ default: { limit: 3 * env.AUTH_RATE_LIMIT_PER_MINUTE, ttl: 60_000 } })
   @HttpCode(200)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
     try {

@@ -23,11 +23,13 @@ export const statusMeta: Record<AppointmentStatus, { label: string; color: strin
   NAO_COMPARECEU: { label: 'Não compareceu', color: 'red.9', bar: '#A5281B' },
 };
 
-/** Faixa de valor; 0 significa "ainda não informado" (perfil da API, etapa 3). */
+const reais = (v: number) => (Number.isInteger(v) ? String(v) : v.toFixed(2).replace('.', ','));
+
+/** Faixa de valor; 0 significa "não informado". */
 export function priceRangeLabel(min: number, max: number): string {
   if (!max) return 'Valor a combinar';
-  if (min === max) return `R$ ${min}`;
-  return `R$ ${min} – ${max}`;
+  if (min === max) return `R$ ${reais(min)}`;
+  return `R$ ${reais(min)} – ${reais(max)}`;
 }
 
 export function shortDate(iso: string): string {

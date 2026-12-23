@@ -41,5 +41,11 @@ services:
       # true = o build aplica migrations pendentes (nunca apaga dados).
       - key: MIGRATE_ON_DEPLOY
         value: "true"
+      # Resend (e-mails de senha, lembrete e convite). Sem a chave, nada é enviado.
+      - key: RESEND_API_KEY
+        sync: false
+      # Remetente de um domínio verificado no Resend, ex.: PsiApp <nao-responda@dominio>.
+      - key: MAIL_FROM
+        sync: false
       # CORS_ORIGIN não é necessário: site e API na mesma origem; a API usa
       # RENDER_EXTERNAL_URL (definida pelo Render) como origem permitida.

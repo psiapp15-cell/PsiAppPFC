@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   Req,
   UseGuards,
 } from '@nestjs/common';
@@ -19,9 +20,11 @@ import { AppError } from '../../shared/errors/AppError';
 import * as appointments from './service';
 import {
   createAppointmentSchema,
+  historyQuerySchema,
   rescheduleSchema,
   statusReasonSchema,
   type CreateAppointmentInput,
+  type HistoryQuery,
   type RescheduleInput,
   type StatusReasonInput,
 } from './schemas';
@@ -33,6 +36,12 @@ export class AppointmentsController {
   listMine(@Req() req: AuthenticatedRequest) {
     if (!req.user) throw new AppError(401, 'Não autenticado.');
     return appointments.listForUser(requireTenant(req), requireUserId(req), req.user.role);
+  }
+
+  @Get('history')
+  @Roles('PATIENT', 'PSYCHOLOGIST')
+  history(@Req() req: AuthenticatedRequest, @Query(new ZodValidationPipe(historyQuerySchema)) query: HistoryQuery) {
+    return appointments.listHistory(requireTenant(req), requireUserId(req), req.user!.role, query);
   }
 
   // Listagens por id arbitrário ficam restritas ao administrador; paciente e

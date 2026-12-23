@@ -28,6 +28,7 @@ import {
 } from '../hooks/usePsychologistConsole';
 import { linkedPatients as mockLinkedPatients } from '../mocks/data';
 import type { LinkedPatient, PatientAppointment } from '../types';
+import { IndicatorsCard } from '../components/dashboard/IndicatorsCard';
 import { palette } from '../theme';
 import { initialOf, modalityLabel, shortDate, statusMeta } from '../utils/display';
 import { USE_MOCKS } from '../config/runtime';
@@ -118,6 +119,8 @@ export function PsychologistDashboard() {
           />
         </SimpleGrid>
       )}
+
+      {!USE_MOCKS && <IndicatorsCard />}
 
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
         {/* Próximos atendimentos */}

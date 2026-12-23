@@ -7,6 +7,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { AppModule } from './app.module';
 import { AppErrorFilter } from './common/filters/app-error.filter';
 import { requestIdMiddleware } from './common/middleware/request-id';
+import { requestLogMiddleware } from './common/middleware/request-log';
 import { httpsOnlyMiddleware, noStoreMiddleware } from './common/middleware/security';
 import { corsOrigin, env } from './config/env';
 import { isApiPath, mountWebApp, webHelmet } from './web/web-app';
@@ -29,6 +30,11 @@ export async function createApp(options: CreateAppOptions = {}): Promise<INestAp
   if (env.TRUST_PROXY_HOPS > 0) app.set('trust proxy', env.TRUST_PROXY_HOPS);
 
   app.use(requestIdMiddleware);
+  if (env.NODE_ENV !== 'test') {
+    app.use((req: Request, res: Response, next: NextFunction) =>
+      isApiPath(req.path) ? requestLogMiddleware(req, res, next) : next()
+    );
+  }
   if (env.ENFORCE_HTTPS) app.use(httpsOnlyMiddleware);
   // API só devolve JSON: CSP fecha tudo, sem iframe (clickjacking), sem referrer.
   // O site (quando servido junto, etapa 6) tem a CSP própria dele.

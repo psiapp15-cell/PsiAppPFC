@@ -26,3 +26,25 @@ export const rescheduleSchema = z.object({
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;
 export type StatusReasonInput = z.infer<typeof statusReasonSchema>;
 export type RescheduleInput = z.infer<typeof rescheduleSchema>;
+
+/** Situações que encerram a consulta: é o que aparece no histórico (RF-008). */
+export const HISTORY_STATUSES = [
+  'REALIZADA',
+  'NAO_COMPARECEU',
+  'CANCELADA',
+  'RECUSADA',
+  'REAGENDADA',
+  'EXPIRADA',
+] as const;
+
+export const historyQuerySchema = z
+  .object({
+    status: z.enum(HISTORY_STATUSES).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use o formato AAAA-MM-DD').optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use o formato AAAA-MM-DD').optional(),
+    patientId: z.string().max(60).optional(),
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(50).default(10),
+  })
+  .strict();
+export type HistoryQuery = z.infer<typeof historyQuerySchema>;

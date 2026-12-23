@@ -4,9 +4,13 @@ import { env } from '../../config/env';
 import { comparePassword, hashPassword } from '../../shared/utils/password';
 import { signAccessToken } from '../../shared/utils/jwt';
 import type { ChangePasswordInput, LoginInput, RegisterInput } from './schemas';
+import type { Prisma } from '@prisma/client';
+import { appUrl, sendMail } from '../../shared/email/mailer';
+import { consentRows } from '../account/terms';
 import {
   auditSecurityEvent,
   createSession,
+  hashToken,
   revokeSession,
   rotateSession,
   type SessionMeta,
@@ -42,12 +46,25 @@ async function resolveRegisterTenant(tenantId?: string): Promise<string> {
   return tenant.id;
 }
 
-export async function register(rawInput: RegisterInput) {
-  const tenantId = await resolveRegisterTenant(rawInput.tenantId);
+export async function register(rawInput: RegisterInput, ip?: string) {
+  const invite = rawInput.inviteToken
+    ? await prisma.tenantInvite.findUnique({ where: { tokenHash: hashToken(rawInput.inviteToken) } })
+    : null;
+  if (
+    rawInput.inviteToken &&
+    (!invite || invite.acceptedAt || invite.expiresAt <= new Date() || invite.email !== rawInput.email)
+  ) {
+    throw new AppError(400, 'Convite inválido, expirado ou enviado para outro e-mail.', {
+      code: ErrorCodes.LINK_INVALIDO,
+    });
+  }
+  const tenantId = invite ? invite.tenantId : await resolveRegisterTenant(rawInput.tenantId);
   const input = { ...rawInput, tenantId };
 
+  // Em qualquer tenant: o login usa só e-mail e senha, então o mesmo e-mail em
+  // duas clínicas impediria a pessoa de entrar nas duas.
   const exists = await prisma.user.findFirst({
-    where: { email: input.email, tenantId },
+    where: { email: input.email },
     select: { id: true },
   });
   if (exists) {
@@ -68,6 +85,11 @@ export async function register(rawInput: RegisterInput) {
               specialty: input.specialty,
               approach: input.approach,
               bio: input.bio,
+              sessionPriceCents: input.sessionPriceCents,
+              city: input.city,
+              state: input.state,
+              ageRange: input.ageRange,
+              careNotes: input.careNotes,
             },
           },
         }
@@ -81,16 +103,27 @@ export async function register(rawInput: RegisterInput) {
           },
         };
 
-  return prisma.user.create({
+  const createUser = (db: Prisma.TransactionClient | typeof prisma) => db.user.create({
     data: {
       tenantId: input.tenantId,
       name: input.name,
       email: input.email,
       passwordHash,
       role: input.role,
+      consents: { create: consentRows(input.tenantId, ip) },
       ...profile,
     },
     select: publicUserSelect,
+  });
+  if (!invite) return createUser(prisma);
+  return prisma.$transaction(async (tx) => {
+    // Uso único mesmo com dois cadastros simultâneos.
+    const { count } = await tx.tenantInvite.updateMany({
+      where: { id: invite.id, acceptedAt: null },
+      data: { acceptedAt: new Date() },
+    });
+    if (count !== 1) throw new AppError(400, 'Convite já utilizado.', { code: ErrorCodes.LINK_INVALIDO });
+    return createUser(tx);
   });
 }
 
@@ -132,10 +165,19 @@ async function registerFailedLogin(
     return new AppError(401, INVALID_CREDENTIALS, { code: ErrorCodes.CREDENCIAIS_INVALIDAS });
   }
   const lockedUntil = new Date(now.getTime() + env.LOGIN_LOCK_MINUTES * 60_000);
-  await prisma.user.update({
+  const blocked = await prisma.user.update({
     where: { id: user.id },
     data: { failedLoginAttempts: 0, lockedUntil },
+    select: { email: true },
   });
+  // Sem await: o tempo do provedor de e-mail não atrasa a resposta. sendMail nunca lança.
+  if (blocked?.email) {
+    void sendMail({
+      to: blocked.email,
+      subject: 'Acesso ao PsiApp bloqueado temporariamente',
+      text: `Houve ${env.LOGIN_MAX_ATTEMPTS} tentativas de senha errada na sua conta. O acesso volta em ${env.LOGIN_LOCK_MINUTES} minutos.\n\nSe não foi você, crie uma nova senha em ${appUrl()}/forgot-password.`,
+    });
+  }
   await auditSecurityEvent({
     tenantId: user.tenantId,
     userId: user.id,
@@ -245,10 +287,30 @@ export async function logout(refreshToken: string | undefined): Promise<void> {
 }
 
 /**
+ * Confere a senha de quem já está logado (troca de senha, exclusão da conta).
+ * Erro conta como tentativa de login errada (RNE-023), para não virar atalho de
+ * força bruta.
+ */
+export async function confirmPassword(tenantId: string, userId: string, password: string, now = new Date()) {
+  const user = await prisma.user.findFirst({
+    where: { id: userId, tenantId },
+    select: { id: true, tenantId: true, passwordHash: true, lockedUntil: true },
+  });
+  if (!user) throw new AppError(401, 'Não autenticado.');
+  if (user.lockedUntil && user.lockedUntil > now) throw lockedError(user.lockedUntil, now);
+  if (!(await comparePassword(password, user.passwordHash))) {
+    const error = await registerFailedLogin(user, now);
+    throw error.statusCode === 401
+      ? new AppError(400, 'Senha atual incorreta.', { code: ErrorCodes.SENHA_ATUAL_INCORRETA })
+      : error;
+  }
+  return user;
+}
+
+/**
  * Troca de senha (usuário autenticado). Confere a senha atual, grava o novo hash
  * e revoga todas as outras sessões do usuário (outros aparelhos saem na hora; a
- * sessão atual continua). Senha atual errada conta como tentativa de login
- * errada (RNE-023), para não virar atalho de força bruta.
+ * sessão atual continua).
  */
 export async function changePassword(
   tenantId: string,
@@ -257,19 +319,7 @@ export async function changePassword(
   input: ChangePasswordInput,
   now = new Date()
 ): Promise<{ revokedSessions: number }> {
-  const user = await prisma.user.findFirst({
-    where: { id: userId, tenantId },
-    select: { id: true, tenantId: true, passwordHash: true, lockedUntil: true },
-  });
-  if (!user) throw new AppError(401, 'Não autenticado.');
-  if (user.lockedUntil && user.lockedUntil > now) throw lockedError(user.lockedUntil, now);
-
-  if (!(await comparePassword(input.currentPassword, user.passwordHash))) {
-    const error = await registerFailedLogin(user, now);
-    throw error.statusCode === 401
-      ? new AppError(400, 'Senha atual incorreta.', { code: ErrorCodes.SENHA_ATUAL_INCORRETA })
-      : error;
-  }
+  const user = await confirmPassword(tenantId, userId, input.currentPassword, now);
 
   const passwordHash = await hashPassword(input.newPassword);
   const { count } = await prisma.$transaction(async (tx) => {

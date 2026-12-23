@@ -94,6 +94,10 @@ O arquivo `render.yaml` na raiz descreve o serviço.
    | `DATABASE_URL` | string **pooled** do Neon (passo 1) |
    | `DIRECT_URL` | string **direta** do Neon (passo 1) |
    | `MEDICAL_RECORD_KEY` | chave do passo 2 |
+   | `RESEND_API_KEY` | chave do [Resend](https://resend.com). Pode ficar vazia: nenhum e-mail é enviado, e a recuperação de senha não funciona |
+   | `MAIL_FROM` | remetente de um domínio verificado no Resend, ex.: `PsiApp <nao-responda@seudominio>`. Vazio usa o remetente de teste, que só entrega ao dono da conta Resend |
+
+   Num serviço já criado, inclua as duas últimas em **Environment** antes do próximo deploy.
 
 3. Confirme. O Render cria o serviço `psiapp` e faz o **primeiro deploy**. O build:
    1. compila o front (`VITE_USE_MOCKS=false`, `VITE_API_URL=/api`);
