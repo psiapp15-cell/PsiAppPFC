@@ -17,17 +17,17 @@
     "@mantine/form": "^7.17.8",
     "@mantine/hooks": "^7.15.2",
     "@mantine/notifications": "^7.17.8",
-    "@tabler/icons-react": "^3.26.0",
-    "@tanstack/react-query": "^5.62.7",
+    "@tabler/icons-react": "^3.60.0",
+    "@tanstack/react-query": "^5.108.9",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^6.28.0",
-    "zustand": "^5.0.2"
+    "zustand": "^5.1.0"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^6.9.1",
-    "@testing-library/react": "^16.3.2",
-    "@testing-library/user-event": "^14.6.1",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.15",
     "@types/react": "^18.3.17",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
