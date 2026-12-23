@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Group, Stack, Text, ThemeIcon } from '@mantine/core';
+import { Badge, Box, Button, Group, Stack, Text, ThemeIcon, UnstyledButton } from '@mantine/core';
 import { IconBell } from '@tabler/icons-react';
 import { PageSkeleton } from '../components/layout/PageSkeleton';
 import { MessagesCenter } from '../components/messages/MessagesCenter';
@@ -62,41 +62,42 @@ export function PsychologistMessages() {
                 wrap="nowrap"
                 className="psi-card"
                 p="md"
-                role="button"
-                aria-label={n.title}
-                style={{ cursor: notificationTarget(n.kind, 'psychologist') ? 'pointer' : 'default' }}
-                onClick={() => openNotification(n)}
               >
-                <ThemeIcon variant="light" color={n.read ? 'gray' : 'psiTeal'} radius="xl" size={38}>
-                  <IconBell size={18} />
-                </ThemeIcon>
-                <Box style={{ flex: 1 }}>
-                  <Group gap={8}>
-                    <Text fw={600} fz={14}>
-                      {n.title}
-                    </Text>
-                    {!n.read && (
-                      <Badge color="psiTeal" variant="filled" radius="sm" size="sm">
-                        Nova
-                      </Badge>
-                    )}
+                {/* "Marcar lida" fica fora: um botão não pode conter outro. */}
+                <UnstyledButton
+                  style={{ flex: 1, minWidth: 0, cursor: notificationTarget(n.kind, 'psychologist') ? 'pointer' : 'default' }}
+                  onClick={() => openNotification(n)}
+                >
+                  <Group gap={12} wrap="nowrap">
+                    <ThemeIcon variant="light" color={n.read ? 'gray' : 'psiTeal'} radius="xl" size={38}>
+                      <IconBell size={18} />
+                    </ThemeIcon>
+                    <Box style={{ flex: 1 }}>
+                      <Group gap={8}>
+                        <Text fw={600} fz={14}>
+                          {n.title}
+                        </Text>
+                        {!n.read && (
+                          <Badge color="psiTeal" variant="filled" radius="sm" size="sm">
+                            Nova
+                          </Badge>
+                        )}
+                      </Group>
+                      <Text fz={13} c={palette.textSecondary}>
+                        {n.message}
+                      </Text>
+                      <Text fz={11} c={palette.textSecondary} mt={2}>
+                        {shortDateTime(n.createdAt)}
+                      </Text>
+                    </Box>
                   </Group>
-                  <Text fz={13} c={palette.textSecondary}>
-                    {n.message}
-                  </Text>
-                  <Text fz={11} c={palette.textSecondary} mt={2}>
-                    {shortDateTime(n.createdAt)}
-                  </Text>
-                </Box>
+                </UnstyledButton>
                 {!n.read && (
                   <Button
                     size="xs"
                     variant="subtle"
                     color="psiTeal"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      markOne.mutate(n.id);
-                    }}
+                    onClick={() => markOne.mutate(n.id)}
                   >
                     Marcar lida
                   </Button>

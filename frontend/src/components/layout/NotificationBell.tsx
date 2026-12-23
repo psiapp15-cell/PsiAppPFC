@@ -45,7 +45,7 @@ export function NotificationBell({ audience }: { audience: 'patient' | 'psycholo
 
   return (
     <Popover
-      width={360}
+      width="min(360px, calc(100vw - 24px))"
       position="bottom-end"
       radius="md"
       shadow="md"
@@ -98,7 +98,6 @@ export function NotificationBell({ audience }: { audience: 'patient' | 'psycholo
                     key={n.id}
                     px="md"
                     py="sm"
-                    aria-label={n.title}
                     style={{
                       borderLeft: `3px solid ${KIND_COLOR[n.kind]}`,
                       background: n.read ? undefined : 'var(--psi-unread)',

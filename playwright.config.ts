@@ -9,7 +9,9 @@ export default defineConfig({
   // Os cenários criam as próprias contas, então podem rodar ao mesmo tempo.
   fullyParallel: true,
   workers: 3,
-  timeout: 45_000,
+  timeout: 90_000,
+  // O CI divide a CPU entre navegadores, banco e bcrypt: uma resposta pode passar de 5 s (padrão).
+  expect: { timeout: 15_000 },
   forbidOnly: Boolean(process.env.CI),
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],

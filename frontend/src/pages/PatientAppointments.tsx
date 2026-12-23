@@ -243,7 +243,7 @@ function AppointmentRow({ a, rescheduleRequested, onCancel, onReschedule, onMess
 
   return (
     <Box className="psi-card" p="lg">
-      <Group justify="space-between" wrap="nowrap" align="center">
+      <Group justify="space-between" align="center">
         <Group gap={14} wrap="nowrap">
           <Avatar src={a.psychologistAvatar || null} size={52} radius="xl" color="psiGreen">
             {initialOf(a.psychologistName)}
@@ -287,7 +287,7 @@ function AppointmentRow({ a, rescheduleRequested, onCancel, onReschedule, onMess
           <Badge color={meta.color} variant="light" radius="sm" size="lg">
             {meta.label}
           </Badge>
-          <Group gap={4} wrap="nowrap">
+          <Group gap={4}>
             {onMessage && (
               <Button
                 size="xs"

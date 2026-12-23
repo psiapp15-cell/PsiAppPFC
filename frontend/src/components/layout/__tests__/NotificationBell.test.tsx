@@ -16,7 +16,7 @@ describe('sino de notificações', () => {
     );
 
     await userEvent.click(await screen.findByRole('button', { name: /notificações/i }));
-    await userEvent.click(await screen.findByRole('button', { name: 'Nova solicitação de consulta' }));
+    await userEvent.click(await screen.findByRole('button', { name: /^Nova solicitação de consulta/ }));
 
     expect(await screen.findByText('Tela de solicitações')).toBeInTheDocument();
   });

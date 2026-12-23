@@ -59,3 +59,23 @@ export async function resetLink(name: string): Promise<string> {
     .toBeTruthy();
   return link!;
 }
+
+/**
+ * Uma consulta confirmada e uma pendente entre as contas do seed: as telas são verificadas com
+ * notificações, vínculo e agenda preenchidos, e não só no estado vazio.
+ */
+export async function fillDemoData(request: APIRequestContext) {
+  const login = async (email: string) => (await post(request, '/auth/login', { email, password: '123456' })).accessToken as string;
+  const [ana, camila] = [await login('ana.costa@email.com'), await login('camila.souza@email.com')];
+  const date = new Date(Date.now() + 20 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  // Horário aleatório: os projetos rodam ao mesmo tempo e não podem disputar o mesmo.
+  const two = (max: number) => String(Math.floor(Math.random() * max)).padStart(2, '0');
+  const book = async () => {
+    const slot = await post(request, '/scheduling', { date, time: `${two(24)}:${two(60)}`, modality: 'ONLINE' }, ana);
+    return post(request, '/appointments', { availabilityId: slot.id, notes: 'Primeira consulta' }, camila);
+  };
+  await book();
+  const appointment = await book();
+  const res = await request.patch(`/api/appointments/${appointment.id}/accept`, { headers: { Authorization: `Bearer ${ana}` } });
+  expect(res.ok(), await res.text()).toBeTruthy();
+}

@@ -145,7 +145,7 @@ function RequestRow({ a, original, onReject, rejecting }: RequestRowProps) {
 
   return (
     <Box className="psi-card" p="lg">
-      <Group justify="space-between" wrap="nowrap" align="center">
+      <Group justify="space-between" align="center">
         <Group gap={14} wrap="nowrap">
           <Avatar src={a.patientAvatar || null} size={52} radius="xl" color="psiGreen">
             {initialOf(a.patientName)}
@@ -176,7 +176,7 @@ function RequestRow({ a, original, onReject, rejecting }: RequestRowProps) {
           </Box>
         </Group>
 
-        <Group gap={8} wrap="nowrap">
+        <Group gap={8}>
           <Button
             variant="light"
             color="red"
