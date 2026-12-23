@@ -8,6 +8,9 @@ export interface RegisterRequest {
   email: string;
   password: string;
   role: 'PATIENT' | 'PSYCHOLOGIST';
+  acceptTerms: boolean;
+  /** Convite de clínica (link recebido pelo psicólogo). */
+  inviteToken?: string;
   // Paciente
   phone?: string;
   /** AAAA-MM-DD; a API exige 18 anos ou mais. */
@@ -17,6 +20,9 @@ export interface RegisterRequest {
   specialty?: string;
   approach?: string;
   bio?: string;
+  sessionPriceCents?: number;
+  city?: string;
+  state?: string;
 }
 
 export interface LoginRequest {

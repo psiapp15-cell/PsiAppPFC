@@ -174,6 +174,23 @@ export function PsychologistDetail() {
         <Text fz={14} c={palette.textSecondary}>
           {p.description}
         </Text>
+        {(p.ageRange || p.careNotes) && (
+          <>
+            <Text fw={700} fz={15} mt="lg" mb={6}>
+              Preferências de atendimento
+            </Text>
+            {p.ageRange && (
+              <Text fz={14} c={palette.textSecondary}>
+                Faixa etária: {p.ageRange}
+              </Text>
+            )}
+            {p.careNotes && (
+              <Text fz={14} c={palette.textSecondary}>
+                {p.careNotes}
+              </Text>
+            )}
+          </>
+        )}
       </Box>
 
       {/* Seleção de horário */}

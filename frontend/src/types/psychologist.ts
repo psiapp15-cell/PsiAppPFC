@@ -31,6 +31,9 @@ export interface Psychologist {
   description: string;
   availableSlots: AvailableSlot[];
   avatar: string;
+  /** Preferências informativas (RF-009); nunca viram filtro. */
+  ageRange?: string;
+  careNotes?: string;
 }
 
 export interface PsychologistFilters {
@@ -41,4 +44,7 @@ export interface PsychologistFilters {
   weekday: string;
   
   maxPrice: number;
+  /** Modo API: filtros por cidade e UF (o modo demonstração usa `location`). */
+  city?: string;
+  state?: string;
 }

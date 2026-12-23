@@ -18,6 +18,9 @@ export function invalidateAppointmentData(qc: QueryClient) {
   qc.invalidateQueries({ queryKey: ['psychologist'] });
   qc.invalidateQueries({ queryKey: ['psychologists'] });
   qc.invalidateQueries({ queryKey: ['notifications'] });
+  qc.invalidateQueries({ queryKey: ['history'] });
+  qc.invalidateQueries({ queryKey: ['psy-dashboard'] });
+  qc.invalidateQueries({ queryKey: ['my-bonds'] });
 }
 
 export function useAppointments() {

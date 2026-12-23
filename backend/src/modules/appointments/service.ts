@@ -7,7 +7,13 @@ import {
 } from '../../shared/auth/profiles';
 import { bookingWindowViolation, isLateCancellation, slotStart } from '../../shared/utils/datetime';
 import { createNotification } from '../notifications/service';
-import type { CreateAppointmentInput, RescheduleInput, StatusReasonInput } from './schemas';
+import {
+  HISTORY_STATUSES,
+  type CreateAppointmentInput,
+  type HistoryQuery,
+  type RescheduleInput,
+  type StatusReasonInput,
+} from './schemas';
 
 /**
  * Ciclo de vida da consulta (doc 17.5).
@@ -105,6 +111,37 @@ export async function listForUser(tenantId: string, userId: string, role: string
   return profile ? listByPatient(tenantId, profile.id) : [];
 }
 
+/** Histórico paginado (RF-008): consultas encerradas do próprio usuário. */
+export async function listHistory(tenantId: string, userId: string, role: string, q: HistoryQuery) {
+  const isPatient = role === 'PATIENT';
+  const where: Prisma.AppointmentWhereInput = {
+    tenantId,
+    ...(isPatient ? { patient: { userId } } : { psychologist: { userId } }),
+    // Só o psicólogo filtra por paciente; o dono continua vindo do token.
+    ...(!isPatient && q.patientId ? { patientId: q.patientId } : {}),
+    status: q.status ?? { in: [...HISTORY_STATUSES] },
+    ...(q.from || q.to
+      ? {
+          scheduledAt: {
+            ...(q.from ? { gte: new Date(`${q.from}T00:00:00-03:00`) } : {}),
+            ...(q.to ? { lte: new Date(`${q.to}T23:59:59.999-03:00`) } : {}),
+          },
+        }
+      : {}),
+  };
+  const [items, total] = await Promise.all([
+    prisma.appointment.findMany({
+      where,
+      include: appointmentInclude,
+      orderBy: { scheduledAt: 'desc' },
+      skip: (q.page - 1) * q.pageSize,
+      take: q.pageSize,
+    }),
+    prisma.appointment.count({ where }),
+  ]);
+  return { items, page: q.page, pageSize: q.pageSize, total };
+}
+
 /* ------------------------------------------------------------------ */
 /* Solicitação e reagendamento (paciente)                              */
 /* ------------------------------------------------------------------ */
@@ -128,9 +165,12 @@ async function bookSlot(
   const { tenantId, now } = params;
   const availability = await tx.availability.findFirst({
     where: { id: params.availabilityId, tenantId },
-    include: { psychologist: { select: { userId: true } } },
+    include: { psychologist: { select: { userId: true, active: true } } },
   });
-  if (!availability) throw new AppError(404, 'Horário não encontrado.');
+  // `active === false`: profissional desativado pela clínica (RF-023) não recebe pedidos.
+  if (!availability || availability.psychologist?.active === false) {
+    throw new AppError(404, 'Horário não encontrado.');
+  }
   if (params.expectedPsychologistId && params.expectedPsychologistId !== availability.psychologistId) {
     throw new AppError(404, 'Horário não encontrado.');
   }

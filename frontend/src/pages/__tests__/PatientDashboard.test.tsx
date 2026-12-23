@@ -26,7 +26,7 @@ describe('Painel do paciente: todos os botões levam a algum lugar', () => {
     ['Buscar psicólogos', '/patient/search'],
     ['Encontrar psicólogo', '/patient/search'],
     ['Ver psicólogos on-line', '/patient/search?modalidade=online'],
-    ['Ver tudo', '/patient/appointments/realizadas'],
+    ['Ver tudo', '/patient/history'],
     ['Mensagens', '/patient/messages'],
     ['Minhas consultas', '/patient/appointments'],
     ['Ver perfil', '/patient/psychologist/p1'],

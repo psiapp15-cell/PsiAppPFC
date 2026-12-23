@@ -6,7 +6,7 @@ import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { requirePsychologistProfileId } from '../../shared/auth/profiles';
 import { ZodValidationPipe } from '../../common/pipes/zod-validation.pipe';
-import { endBond, listBonds, listBondsByPsychologist } from './service';
+import { endBond, endBondAsPatient, listBonds, listBondsByPsychologist, listBondsForPatient } from './service';
 import { endBondSchema, type EndBondInput } from './schemas';
 
 @Controller('therapeutic-bonds')
@@ -16,6 +16,23 @@ export class TherapeuticBondsController {
   @Roles('ADMIN')
   list(@Req() req: AuthenticatedRequest) {
     return listBonds(requireTenant(req));
+  }
+
+  /** Profissionais do paciente autenticado (RF-020). */
+  @Get('mine')
+  @Roles('PATIENT')
+  listAsPatient(@Req() req: AuthenticatedRequest) {
+    return listBondsForPatient(requireTenant(req), requireUserId(req));
+  }
+
+  @Patch('psychologists/:psychologistId/end')
+  @Roles('PATIENT')
+  endAsPatient(
+    @Req() req: AuthenticatedRequest,
+    @Param('psychologistId') psychologistId: string,
+    @Body(new ZodValidationPipe(endBondSchema)) body: EndBondInput
+  ) {
+    return endBondAsPatient(requireTenant(req), requireUserId(req), psychologistId, body);
   }
 
   /** Vínculos do psicólogo autenticado. */

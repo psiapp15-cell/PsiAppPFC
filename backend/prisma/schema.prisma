@@ -36,6 +36,9 @@ enum NotificationType {
   APPOINTMENT_EXPIRED
   APPOINTMENT_RESCHEDULED
   NEW_MESSAGE
+  // Requisitos finais (migration 20261222120000)
+  APPOINTMENT_REMINDER
+  RECORD_ACCESS_REQUEST
 }
 
 // Etapa 3 (migration 20261213180000): motivo de encerramento da sessão.
@@ -70,6 +73,10 @@ model Tenant {
   notifications        Notification[]
   auditLogs            AuditLog[]
   sessions             Session[]
+  passwordResets       PasswordReset[]
+  consents             Consent[]
+  invites              TenantInvite[]
+  recordRequests       RecordAccessRequest[]
 }
 
 model User {
@@ -82,6 +89,10 @@ model User {
   // Etapa 3 (RNE-023): bloqueio temporário após tentativas de login erradas.
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
+  /// Preferência do usuário: receber e-mails de lembrete (RF-017).
+  emailReminders      Boolean   @default(true)
+  /// Conta excluída e anonimizada (RF-022, RNE-021).
+  deletedAt           DateTime?
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 
@@ -93,6 +104,9 @@ model User {
   receivedMessages    Message[]            @relation("MessageRecipient")
   auditLogs           AuditLog[]
   sessions            Session[]
+  passwordResets      PasswordReset[]
+  consents            Consent[]
+  invitesSent         TenantInvite[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -107,32 +121,43 @@ model PatientProfile {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  tenant           Tenant            @relation(fields: [tenantId], references: [id])
-  user             User              @relation(fields: [userId], references: [id])
+  tenant           Tenant                @relation(fields: [tenantId], references: [id])
+  user             User                  @relation(fields: [userId], references: [id])
   appointments     Appointment[]
   therapeuticBonds TherapeuticBond[]
   medicalRecords   MedicalRecord[]
+  recordRequests   RecordAccessRequest[]
 
   @@index([tenantId])
 }
 
 model PsychologistProfile {
-  id        String   @id @default(cuid())
-  tenantId  String
-  userId    String   @unique
-  crp       String
-  specialty String?
-  approach  String?
-  bio       String?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id                String   @id @default(cuid())
+  tenantId          String
+  userId            String   @unique
+  crp               String
+  specialty         String?
+  approach          String?
+  bio               String?
+  /// Valor da sessão em centavos.
+  sessionPriceCents Int?
+  city              String?
+  state             String?
+  /// Preferências de atendimento (RF-009): só informativas, nunca viram filtro.
+  ageRange          String?
+  careNotes         String?
+  /// Falso quando a clínica desativa o profissional (RF-023).
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
-  tenant           Tenant            @relation(fields: [tenantId], references: [id])
-  user             User              @relation(fields: [userId], references: [id])
+  tenant           Tenant                @relation(fields: [tenantId], references: [id])
+  user             User                  @relation(fields: [userId], references: [id])
   availabilities   Availability[]
   appointments     Appointment[]
   therapeuticBonds TherapeuticBond[]
   medicalRecords   MedicalRecord[]
+  recordRequests   RecordAccessRequest[]
 
   @@index([tenantId])
 }
@@ -176,6 +201,8 @@ model Appointment {
   lateCancellation    Boolean           @default(false)
   /// Consulta original quando esta é um pedido de reagendamento (doc: consulta_origem_id, RNE-016).
   originAppointmentId String?
+  /// Quando o lembrete de 24 h foi enviado (RF-025).
+  reminderSentAt      DateTime?
   createdAt           DateTime          @default(now())
   updatedAt           DateTime          @updatedAt
 
@@ -319,4 +346,69 @@ model Session {
   @@index([userId])
   @@index([familyId])
   @@index([expiresAt])
+}
+
+/// Recuperação de senha (RF-016). Só o hash SHA-256 do token é guardado.
+model PasswordReset {
+  id        String    @id @default(cuid())
+  tenantId  String
+  userId    String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// Aceite dos termos de uso e da política de privacidade (RF-021, RNE-022).
+model Consent {
+  id         String   @id @default(cuid())
+  tenantId   String
+  userId     String
+  document   String
+  version    String
+  ip         String?
+  acceptedAt DateTime @default(now())
+
+  tenant Tenant @relation(fields: [tenantId], references: [id])
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, document, version])
+}
+
+/// Convite de psicólogo para a clínica (RF-023).
+model TenantInvite {
+  id          String    @id @default(cuid())
+  tenantId    String
+  invitedById String
+  email       String
+  tokenHash   String    @unique
+  expiresAt   DateTime
+  acceptedAt  DateTime?
+  createdAt   DateTime  @default(now())
+
+  tenant    Tenant @relation(fields: [tenantId], references: [id])
+  invitedBy User   @relation(fields: [invitedById], references: [id])
+
+  @@index([tenantId])
+}
+
+/// Pedido do paciente para acessar o próprio prontuário (RF-022, LGPD art. 18).
+model RecordAccessRequest {
+  id             String    @id @default(cuid())
+  tenantId       String
+  patientId      String
+  psychologistId String
+  answeredAt     DateTime?
+  createdAt      DateTime  @default(now())
+
+  tenant       Tenant              @relation(fields: [tenantId], references: [id])
+  patient      PatientProfile      @relation(fields: [patientId], references: [id])
+  psychologist PsychologistProfile @relation(fields: [psychologistId], references: [id])
+
+  @@index([tenantId, psychologistId])
 }

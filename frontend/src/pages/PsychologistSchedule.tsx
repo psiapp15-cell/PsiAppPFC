@@ -186,7 +186,6 @@ function ScheduleRow({ a, onCancel }: { a: PatientAppointment; onCancel: () => v
   return (
     <Group
       justify="space-between"
-      wrap="nowrap"
       className="psi-card"
       p="md"
       style={{ borderLeft: `4px solid ${meta.bar}` }}
@@ -212,7 +211,7 @@ function ScheduleRow({ a, onCancel }: { a: PatientAppointment; onCancel: () => v
           )}
         </Box>
       </Group>
-      <Group gap={8} wrap="nowrap">
+      <Group gap={8}>
         {confirmed && started && (
           <>
             <Button

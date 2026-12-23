@@ -184,7 +184,7 @@ describe('busca em modo API (RF-006 / RF-010)', () => {
   it('envia só filtros permitidos e lê o envelope paginado', async () => {
     respond({ items: [], page: 2, pageSize: 12, total: 13 });
     const res = await searchPsychologists(
-      { specialty: 'Ansiedade', modality: 'online', location: 'São Paulo - SP', weekday: 'Seg', maxPrice: 150 },
+      { specialty: 'Ansiedade', modality: 'online', location: 'São Paulo - SP', weekday: 'Seg', maxPrice: 150, city: ' Anápolis ', state: 'GO' },
       2
     );
     const { path, search } = lastCall();
@@ -193,6 +193,9 @@ describe('busca em modo API (RF-006 / RF-010)', () => {
       specialty: 'Ansiedade',
       modality: 'online',
       weekday: 'Seg',
+      city: 'Anápolis',
+      state: 'GO',
+      maxPrice: '150',
       page: '2',
       pageSize: '12',
     });
@@ -208,6 +211,7 @@ describe('cadastro em modo API', () => {
       email: 'nova@ex.com',
       password: ' senha1234',
       role: 'PATIENT',
+      acceptTerms: true,
       birthDate: '1990-05-10',
       phone: '',
     });
@@ -217,6 +221,7 @@ describe('cadastro em modo API', () => {
       email: 'nova@ex.com',
       password: ' senha1234',
       role: 'PATIENT',
+      acceptTerms: true,
       birthDate: '1990-05-10',
     });
     const headers = fetchMock.mock.calls[0][1]?.headers as Record<string, string>;

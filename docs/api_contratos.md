@@ -5,7 +5,7 @@ Implementação: **NestJS** · validação **Zod** · auth **JWT** · papéis **
 
 Health check (fora do prefixo): `GET http://localhost:3333/health`
 
-Atualizado em 13/12/2026 (retomada, etapa 3, item 1: sessão segura). Contratos alvo da doc v2.0 (seção 22.4) ainda não implementados estão em [`proximos-passos.md`](proximos-passos.md).
+Atualizado em 22/12/2026 (requisitos finais; documentação v2.1).
 
 ## Convenções
 
@@ -242,8 +242,6 @@ Só entre paciente e psicólogo com consulta registrada entre si. Itens com `sen
 | `POST /messages` | Body `{ recipientId, subject?, body }` (até 2.000 caracteres). Notifica o destinatário (`NEW_MESSAGE`). 403 `MENSAGEM_NAO_PERMITIDA` sem consulta · 404 destinatário fora do tenant · 422 para si mesmo |
 | `PATCH /messages/:id/read` | marca recebida como lida (de outro → 404) — etapa 2 |
 
-As conversas no formato da doc v2.0 (`/conversations`) ficam para a etapa 4.
-
 ---
 
 ## Administração e vínculos
@@ -254,7 +252,7 @@ As conversas no formato da doc v2.0 (`/conversations`) ficam para a etapa 4.
 | `GET /users/me` | autenticado |
 | `GET /users/:id` | ADMIN ou o próprio usuário |
 | `GET /tenants` | ADMIN (retorna só o próprio tenant) |
-| `POST /tenants` | ADMIN (provisório até RF-023) |
+| `POST /tenants` | ADMIN |
 | `GET /audit` | ADMIN |
 | `GET /therapeutic-bonds` | ADMIN |
 | `GET /therapeutic-bonds/me` | PSYCHOLOGIST (os próprios vínculos) |
@@ -282,7 +280,7 @@ Relatório completo, configuração de produção e riscos residuais: [`seguranc
 
 ## Limite de requisições (RNF-013)
 
-Por IP e por rota, janela de 1 minuto: `RATE_LIMIT_PER_MINUTE` (padrão 300); login e cadastro `AUTH_RATE_LIMIT_PER_MINUTE` (padrão 20); renovação de sessão 60. Acima disso: 429 `LIMITE_EXCEDIDO`. Atrás de proxy, configure `TRUST_PROXY_HOPS`.
+Por IP e por rota, janela de 1 minuto: `RATE_LIMIT_PER_MINUTE` (padrão 300); login e cadastro `AUTH_RATE_LIMIT_PER_MINUTE` (padrão 20); renovação de sessão usa o triplo desse valor (60). Acima disso: 429 `LIMITE_EXCEDIDO`. Atrás de proxy, configure `TRUST_PROXY_HOPS`.
 
 ## Prontuário (etapa 4)
 
@@ -299,6 +297,38 @@ Pacientes com vínculo: `[{ patientId, patientName, bondStatus, bondStartedAt, b
 ### POST /medical-records/patients/:patientId · 201
 Body: `{ content: string (1–10.000), addendumOfId?: string }`. Resposta: `{ id, addendumOfId, createdAt, content }`.
 Erros: 400 `VALIDACAO`; 404 vínculo ou registro original; 422 `VINCULO_INATIVO`; 422 adendo de adendo.
+
+---
+
+## Conta, clínica e indicadores (22/12/2026)
+
+Todos os corpos são estritos: campo não declarado → 400.
+
+| Rota | Acesso | Corpo ou parâmetros | Observações |
+|---|---|---|---|
+| `POST /auth/forgot-password` | público | `{ email }` | Resposta igual com e sem conta. Link de uso único, 30 min |
+| `POST /auth/reset-password` | público | `{ token, newPassword }` | Encerra todas as sessões. Link inválido → 400 `LINK_INVALIDO` |
+| `POST /auth/register-clinic` | público | `{ clinicName, name, email, password, acceptTerms: true }` | Cria tenant e gestor (201) |
+| `GET /users/me/account` | autenticado | – | Dados da conta e aceites pendentes |
+| `PATCH /users/me` | autenticado | `name, emailReminders`; paciente: `phone`; psicólogo: `specialty, approach, bio, sessionPriceCents, city, state, ageRange, careNotes` | `null` limpa; ausente mantém. Campo de outro papel → 400 |
+| `DELETE /users/me` | paciente, psicólogo | `{ password }` | 204. Anonimiza e encerra sessões. Consulta futura → 409 |
+| `POST /users/me/consents` | autenticado | – | Aceita a versão atual dos termos |
+| `GET /users/me/record-requests` | paciente, psicólogo | – | Pedidos de acesso ao prontuário |
+| `POST /users/me/record-requests` | paciente | `{ psychologistId }` | Prazo de 15 dias. Pedido em aberto → 409 |
+| `PATCH /users/me/record-requests/:id/answer` | psicólogo | – | Marca como atendido |
+| `GET /tenants/me` | gestor | – | Clínica, equipe e convites |
+| `GET /tenants/me/agenda` | gestor | `from, days` (1 a 60, padrão 14) | Sem observações nem motivos |
+| `POST /tenants/me/invites` | gestor | `{ email }` | Link de uso único, 7 dias |
+| `DELETE /tenants/me/invites/:id` | gestor | – | Cancela o convite |
+| `PATCH /tenants/me/professionals/:id` | gestor | `{ active }` | Com consulta futura → 409 |
+| `GET /dashboard/psychologist` | psicólogo | – | Resumo e quatro indicadores de 30 dias (`null` = sem dados) |
+| `GET /appointments/history` | paciente, psicólogo | status, período e página | Só as próprias consultas encerradas |
+| `GET /audit`, `GET /audit/export` | gestor | ação, período e página | A exportação é CSV |
+| `PATCH /therapeutic-bonds/psychologists/:psychologistId/end` | paciente | – | Encerra o próprio vínculo |
+
+No cadastro (`POST /auth/register`), o aceite dos termos é obrigatório, e o convite de clínica define o tenant.
+
+Lembretes (RF-025): a rotina de 5 minutos avisa as duas partes das consultas confirmadas das próximas 24 h, uma única vez.
 
 ---
 

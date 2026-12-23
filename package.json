@@ -8,9 +8,12 @@
     "test:backend": "npm --prefix backend run test:run",
     "test:all": "npm run test:frontend && npm run test:backend",
     "test:neon": "npm --prefix backend run test:neon",
+    "test:e2e": "playwright test",
     "screenshots": "node scripts/capture-screenshots.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.66.1",
     "playwright": "^1.60.0"
   }
 }

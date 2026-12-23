@@ -1,5 +1,6 @@
 
-export type UserRole = 'patient' | 'psychologist';
+/** `clinic` é o ADMIN da API: administração da clínica (RF-023). */
+export type UserRole = 'patient' | 'psychologist' | 'clinic';
 
 export interface User {
   id: string;

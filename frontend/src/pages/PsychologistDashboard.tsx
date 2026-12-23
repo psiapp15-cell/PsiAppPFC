@@ -28,6 +28,7 @@ import {
 } from '../hooks/usePsychologistConsole';
 import { linkedPatients as mockLinkedPatients } from '../mocks/data';
 import type { LinkedPatient, PatientAppointment } from '../types';
+import { IndicatorsCard } from '../components/dashboard/IndicatorsCard';
 import { palette } from '../theme';
 import { initialOf, modalityLabel, shortDate, statusMeta } from '../utils/display';
 import { USE_MOCKS } from '../config/runtime';
@@ -119,6 +120,8 @@ export function PsychologistDashboard() {
         </SimpleGrid>
       )}
 
+      {!USE_MOCKS && <IndicatorsCard />}
+
       <SimpleGrid cols={{ base: 1, lg: 2 }} spacing="lg">
         {/* Próximos atendimentos */}
         <Box className="psi-card" p="lg">
@@ -175,33 +178,26 @@ export function PsychologistDashboard() {
           ) : (
             <Stack gap="sm">
               {notifs.slice(0, 4).map((n) => (
-                <Group
-                  key={n.id}
-                  gap={12}
-                  wrap="nowrap"
-                  align="flex-start"
-                  role="button"
-                  aria-label={n.title}
-                  style={{ cursor: 'pointer' }}
-                  onClick={() => openNotification(n)}
-                >
-                  <ThemeIcon
-                    variant="light"
-                    color={n.read ? 'gray' : 'psiGreen'}
-                    radius="xl"
-                    size={36}
-                  >
-                    <IconBell size={18} />
-                  </ThemeIcon>
-                  <Box style={{ flex: 1 }}>
-                    <Text fw={600} fz={14}>
-                      {n.title}
-                    </Text>
-                    <Text fz={13} c={palette.textSecondary}>
-                      {n.message}
-                    </Text>
-                  </Box>
-                </Group>
+                <UnstyledButton key={n.id} onClick={() => openNotification(n)}>
+                  <Group gap={12} wrap="nowrap" align="flex-start">
+                    <ThemeIcon
+                      variant="light"
+                      color={n.read ? 'gray' : 'psiGreen'}
+                      radius="xl"
+                      size={36}
+                    >
+                      <IconBell size={18} />
+                    </ThemeIcon>
+                    <Box style={{ flex: 1 }}>
+                      <Text fw={600} fz={14}>
+                        {n.title}
+                      </Text>
+                      <Text fz={13} c={palette.textSecondary}>
+                        {n.message}
+                      </Text>
+                    </Box>
+                  </Group>
+                </UnstyledButton>
               ))}
             </Stack>
           )}
@@ -227,7 +223,6 @@ export function PsychologistDashboard() {
               key={p.id}
               className="psi-card"
               p="md"
-              aria-label={`Abrir prontuário de ${p.name}`}
               onClick={() => navigate(`/psychologist/record?paciente=${encodeURIComponent(p.id)}`)}
             >
             <Group gap={12} wrap="nowrap">
@@ -255,7 +250,7 @@ export function PsychologistDashboard() {
 function UpcomingRow({ a }: { a: PatientAppointment }) {
   const meta = statusMeta[a.status];
   return (
-    <Group justify="space-between" wrap="nowrap" className="psi-card" p="sm">
+    <Group justify="space-between" className="psi-card" p="sm">
       <Group gap={12} wrap="nowrap">
         <Avatar src={a.patientAvatar || null} radius="xl" size={40} color="psiGreen">
           {initialOf(a.patientName)}

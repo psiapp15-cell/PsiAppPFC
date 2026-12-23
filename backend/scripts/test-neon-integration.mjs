@@ -152,6 +152,7 @@ try {
     password: 'senha1234',
     role: 'PATIENT',
     birthDate: '1995-03-20',
+    acceptTerms: true,
   });
   ok('POST /api/auth/register sem tenantId (tenant público) → 201', reg.status === 201, `status ${reg.status}`);
   const regLogin = await login(email, 'senha1234');
@@ -172,6 +173,7 @@ try {
     email,
     password: 'senha1234',
     role: 'PATIENT',
+    acceptTerms: true,
   });
   ok('e-mail repetido → 409 EMAIL_JA_CADASTRADO', dupReg.status === 409 && dupReg.json?.code === 'EMAIL_JA_CADASTRADO', `status ${dupReg.status}`);
   const regPsyNoCrp = await req('POST', '/api/auth/register', {
@@ -179,6 +181,7 @@ try {
     email: `sem.crp+${Date.now()}@psiapp.dev`,
     password: 'senha1234',
     role: 'PSYCHOLOGIST',
+    acceptTerms: true,
   });
   ok('psicólogo sem CRP → 400 com erro no campo', regPsyNoCrp.status === 400 && !!regPsyNoCrp.json?.details?.fieldErrors?.crp, `status ${regPsyNoCrp.status}`);
 
@@ -199,10 +202,68 @@ try {
     `${filtered.json?.items?.length ?? 0} resultado(s)`
   );
 
-  const ana = items.find((p) => p.user?.email === 'ana.costa@email.com');
+  const ana = items.find((p) => p.user?.name === 'Dra. Ana Costa');
   const detail = ana ? await req('GET', `/api/psychologists/${ana.id}`, null, pat.token) : null;
   const slots = detail?.json?.availabilities ?? [];
   ok('perfil com 2+ horários livres', slots.length >= 2, `${slots.length} horário(s) — se faltar, rode o seed`);
+
+  section('Conta e privacidade (RF-016, RF-017, RF-021, RF-022)');
+  const noTerms = await req('POST', '/api/auth/register', { name: 'Sem Aceite', email: `sem.aceite+${Date.now()}@psiapp.dev`, password: 'senha1234', role: 'PATIENT' });
+  ok('cadastro sem aceitar os termos → 400', noTerms.status === 400 && !!noTerms.json?.details?.fieldErrors?.acceptTerms, `status ${noTerms.status}`);
+  const forgotA = await req('POST', '/api/auth/forgot-password', { email: 'camila.souza@email.com' });
+  const forgotB = await req('POST', '/api/auth/forgot-password', { email: 'nao.existe@psiapp.dev' });
+  ok('recuperação de senha responde igual com e sem conta', forgotA.status === 202 && forgotB.status === 202 && forgotA.json?.message === forgotB.json?.message);
+  const badReset = await req('POST', '/api/auth/reset-password', { token: 'x'.repeat(43), newPassword: 'novaSenha9' });
+  ok('link inventado → 400 LINK_INVALIDO', badReset.status === 400 && badReset.json?.code === 'LINK_INVALIDO', `status ${badReset.status}`);
+
+  const tmpEmail = `conta.teste+${Date.now()}@psiapp.dev`;
+  await req('POST', '/api/auth/register', { name: 'Conta Temporária', email: tmpEmail, password: 'senha1234', role: 'PATIENT', acceptTerms: true });
+  const tmp = await login(tmpEmail, 'senha1234');
+  const acc = await req('GET', '/api/users/me/account', null, tmp.token);
+  ok('aceite dos termos registrado no cadastro', acc.json?.consents?.length === 2 && acc.json?.pendingDocuments?.length === 0);
+  const edit = await req('PATCH', '/api/users/me', { name: 'Nome Novo', phone: '(62) 99999-0000', emailReminders: false }, tmp.token);
+  ok('PATCH /api/users/me', edit.status === 200 && edit.json?.name === 'Nome Novo' && edit.json?.emailReminders === false, `status ${edit.status}`);
+  const editWrong = await req('PATCH', '/api/users/me', { bio: 'x' }, tmp.token);
+  ok('paciente editando campo de psicólogo → 400', editWrong.status === 400, `status ${editWrong.status}`);
+  const delWrong = await req('DELETE', '/api/users/me', { password: 'errada123' }, tmp.token);
+  ok('excluir conta com senha errada → 400', delWrong.status === 400, `status ${delWrong.status}`);
+  const del = await req('DELETE', '/api/users/me', { password: 'senha1234' }, tmp.token);
+  const afterDel = await req('GET', '/api/auth/me', null, tmp.token);
+  const loginDel = await login(tmpEmail, 'senha1234');
+  ok('excluir conta → 204 e o acesso acaba na hora', del.status === 204 && afterDel.status === 401 && loginDel.res.status === 401, `${del.status}, ${afterDel.status}, ${loginDel.res.status}`);
+
+  section('Clínica (RF-023, RF-024)');
+  const stamp = Date.now();
+  const clinic = await req('POST', '/api/auth/register-clinic', { clinicName: 'Clínica de Teste', name: 'Gestão Teste', email: `gestao+${stamp}@psiapp.dev`, password: 'senha1234', acceptTerms: true });
+  ok('POST /api/auth/register-clinic → 201 ADMIN', clinic.status === 201 && clinic.json?.role === 'ADMIN', `status ${clinic.status}`);
+  const adm = await login(`gestao+${stamp}@psiapp.dev`, 'senha1234');
+  const invited = `convidada+${stamp}@psiapp.dev`;
+  const invite = await req('POST', '/api/tenants/me/invites', { email: invited }, adm.token);
+  const inviteToken = invite.json?.link?.split('convite=')[1];
+  ok('convite criado com link', invite.status === 201 && !!inviteToken, `status ${invite.status}`);
+  const psyBody = { name: 'Convidada Teste', password: 'senha1234', role: 'PSYCHOLOGIST', crp: '09/12345', acceptTerms: true, inviteToken };
+  const wrongMail = await req('POST', '/api/auth/register', { ...psyBody, email: `outra+${stamp}@psiapp.dev` });
+  ok('convite usado com outro e-mail → 400', wrongMail.status === 400 && wrongMail.json?.code === 'LINK_INVALIDO', `status ${wrongMail.status}`);
+  const joined = await req('POST', '/api/auth/register', { ...psyBody, email: invited });
+  ok('convidada entra no tenant da clínica', joined.status === 201 && joined.json?.tenantId === clinic.json?.tenantId, `status ${joined.status}`);
+  const twice = await req('POST', '/api/auth/register', { ...psyBody, email: invited });
+  ok('convite só vale uma vez', twice.status === 400, `status ${twice.status}`);
+  const mineClinic = await req('GET', '/api/tenants/me', null, adm.token);
+  const prof = mineClinic.json?.professionals?.[0];
+  ok('clínica vê só os próprios profissionais', mineClinic.json?.professionals?.length === 1 && prof?.user?.email === invited);
+  const off = await req('PATCH', `/api/tenants/me/professionals/${prof?.id}`, { active: false }, adm.token);
+  const searchOff = await req('GET', '/api/psychologists', null, adm.token);
+  ok('profissional desativado some da busca', off.status === 200 && searchOff.json?.total === 0, `status ${off.status}`);
+  const foreign = await req('PATCH', `/api/tenants/me/professionals/${items[0]?.id}`, { active: false }, adm.token);
+  ok('desativar profissional de outra clínica → 404', foreign.status === 404, `status ${foreign.status}`);
+  const admRecord = await req('GET', '/api/medical-records/patients/qualquer', null, adm.token);
+  ok('administração sem acesso a prontuário → 403', admRecord.status === 403, `status ${admRecord.status}`);
+  const audit = await req('GET', '/api/audit?action=PROFISSIONAL_DESATIVADO', null, adm.token);
+  ok('auditoria filtrada por ação', audit.status === 200 && audit.json?.total === 1, `total ${audit.json?.total}`);
+  const csv = await req('GET', '/api/audit/export', null, adm.token);
+  ok('auditoria em CSV', csv.status === 200 && String(csv.json).startsWith('data;usuario'), csv.headers.get('content-type') ?? '');
+  const auditPat = await req('GET', '/api/audit', null, pat.token);
+  ok('paciente na auditoria → 403', auditPat.status === 403, `status ${auditPat.status}`);
 
   section('Disponibilidade da psicóloga (GET /scheduling/me)');
   const mine = await req('GET', '/api/scheduling/me', null, psy.token);
@@ -292,6 +353,22 @@ try {
       ok('consulta original → REAGENDADA', original?.status === 'REAGENDADA', original?.status);
       const detailAfter = await req('GET', `/api/psychologists/${ana.id}`, null, pat.token);
       ok('horário original volta a ficar livre', (detailAfter.json?.availabilities ?? []).some((s) => s.id === slotA.id));
+    }
+
+    section('Histórico, indicadores e vínculo');
+    const hist = await req('GET', '/api/appointments/history?status=REAGENDADA&pageSize=5', null, pat.token);
+    ok('GET /api/appointments/history filtra e pagina', hist.status === 200 && hist.json.items.some((a) => a.id === id) && hist.json.pageSize === 5, `total ${hist.json?.total}`);
+    const dash = await req('GET', '/api/dashboard/psychologist', null, psy.token);
+    ok('GET /api/dashboard/psychologist', dash.status === 200 && dash.json?.indicators?.periodDays === 30, `status ${dash.status}`);
+    const dashPat = await req('GET', '/api/dashboard/psychologist', null, pat.token);
+    ok('paciente no painel do psicólogo → 403', dashPat.status === 403, `status ${dashPat.status}`);
+    const endBusy = await req('PATCH', `/api/therapeutic-bonds/psychologists/${ana.id}/end`, {}, pat.token);
+    ok('encerrar vínculo com consulta futura → 409', endBusy.status === 409, `status ${endBusy.status} ${endBusy.json?.code ?? ''}`);
+    const access = await req('POST', '/api/users/me/record-requests', { psychologistId: ana.id }, pat.token);
+    ok('paciente pede acesso ao prontuário → 201', access.status === 201, `status ${access.status}`);
+    if (access.json?.id) {
+      const done = await req('PATCH', `/api/users/me/record-requests/${access.json.id}/answer`, null, psy.token);
+      ok('psicóloga marca o pedido como atendido', done.status === 200, `status ${done.status}`);
     }
 
     section('Limpeza');

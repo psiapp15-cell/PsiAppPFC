@@ -16,6 +16,10 @@ const valid: RegisterFormValues = {
   specialty: 'Ansiedade',
   approach: 'TCC',
   bio: '',
+  price: '',
+  city: '',
+  state: '',
+  acceptTerms: true,
 };
 
 describe('Tela de cadastro', () => {
@@ -59,6 +63,11 @@ describe('Tela de cadastro', () => {
     await userEvent.type(screen.getByLabelText(/crp/i), '06/123456');
     await userEvent.type(screen.getByLabelText(/^senha/i), 'senha1234');
     await userEvent.type(screen.getByLabelText(/confirmar senha/i), 'senha1234');
+    // Sem o aceite dos termos (RF-021) o cadastro não segue.
+    await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
+    expect(await screen.findByText('É preciso aceitar para criar a conta.')).toBeInTheDocument();
+    expect(useAuthStore.getState().isAuthenticated).toBe(false);
+    await userEvent.click(screen.getByRole('checkbox', { name: /li e aceito/i }));
     await userEvent.click(screen.getByRole('button', { name: 'Criar conta' }));
     await vi.waitFor(() => expect(useAuthStore.getState().user?.role).toBe('psychologist'), { timeout: 3000 });
   });
@@ -92,6 +101,7 @@ describe('regras do cadastro (RF-001 / RF-003)', () => {
       email: 'camila@ex.com',
       password: 'senha1234',
       role: 'PATIENT',
+      acceptTerms: true,
       birthDate: '1995-03-20',
       phone: '',
     });

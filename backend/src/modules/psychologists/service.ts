@@ -78,9 +78,7 @@ export function parseSearchQuery(query: Record<string, unknown>): SearchPsycholo
  * período dependem dos horários livres e são aplicados sobre eles: um psicólogo
  * aparece quando tem ao menos um horário que atende a todos esses filtros.
  * Ordenação padrão: próximo horário livre (quem não tem horário vai para o fim).
- *
- * Localização e faixa de valor dependem do perfil profissional completo
- * (cidade, UF e valor da sessão), previsto para a etapa 3.
+ * Cidade, UF e valor máximo filtram no banco. Profissional desativado não aparece.
  */
 export async function searchPsychologists(
   tenantId: string,
@@ -92,6 +90,10 @@ export async function searchPsychologists(
   const profiles = await prisma.psychologistProfile.findMany({
     where: {
       tenantId,
+      active: true,
+      ...(f.city ? { city: { equals: f.city, mode: 'insensitive' as const } } : {}),
+      ...(f.state ? { state: f.state } : {}),
+      ...(f.maxPrice !== undefined ? { sessionPriceCents: { lte: Math.round(f.maxPrice * 100) } } : {}),
       ...(f.specialty ? { specialty: { equals: f.specialty, mode: 'insensitive' as const } } : {}),
       ...(f.approach ? { approach: { contains: f.approach, mode: 'insensitive' as const } } : {}),
     },
@@ -110,6 +112,10 @@ export async function searchPsychologists(
     r.matching[0] ? slotStart(r.matching[0].date, r.matching[0].time).getTime() : Infinity;
 
   rows.sort((a, b) => {
+    if (f.sort === 'valor') {
+      const diff = (a.profile.sessionPriceCents ?? Infinity) - (b.profile.sessionPriceCents ?? Infinity);
+      if (diff !== 0 && !Number.isNaN(diff)) return diff;
+    }
     if (f.sort === 'proxima') {
       const diff = startOf(a) - startOf(b);
       if (diff !== 0 && !Number.isNaN(diff)) return diff;
@@ -139,7 +145,7 @@ export function listPsychologists(tenantId: string) {
 
 export async function getPsychologistById(tenantId: string, id: string, now: Date = new Date()) {
   const profile = await prisma.psychologistProfile.findFirst({
-    where: { id, tenantId },
+    where: { id, tenantId, active: true },
     // UC-05: só horários livres que ainda podem ser solicitados (2 h a 60 dias, RNE-013).
     include: profileInclude(now),
   });

@@ -7,7 +7,8 @@ Plataforma web para conectar **pacientes** e **psicólogos**: busca de profissio
 | Persona | O que faz no MVP |
 |---------|------------------|
 | **Paciente** | Busca psicólogos com filtros permitidos, vê perfil, solicita horário (PENDENTE), acompanha e cancela consultas |
-| **Psicólogo** | Cadastra disponibilidade, aceita ou recusa solicitações, vê agenda, mensagens e notificações |
+| **Psicólogo** | Cadastra disponibilidade, aceita ou recusa solicitações, registra desfecho e prontuário, acompanha indicadores |
+| **Gestor da clínica** | Convida e desativa psicólogos, vê a agenda da equipe e a auditoria |
 
 Regra central: toda consulta nasce **PENDENTE** até o psicólogo aceitar (**CONFIRMADA**) ou recusar (**RECUSADA**).
 
@@ -23,22 +24,20 @@ Regra central: toda consulta nasce **PENDENTE** até o psicólogo aceitar (**CON
 
 Diagrama: [`docs/arquitetura.md`](docs/arquitetura.md) · decisões: [`docs/decisões.md`](docs/decisões.md).
 
-## Status do projeto (retomada, etapa 3 em andamento, 13/12/2026)
+## Situação (22/12/2026)
+
+Site publicado: https://psiapp-j5zb.onrender.com/ (a primeira visita pode demorar cerca de um minuto).
 
 | Área | Situação |
 |------|----------|
-| UI paciente + psicólogo | Completa; funciona em modo mock e com a API real |
-| Modo **mock** (`VITE_USE_MOCKS=true`) | Demonstração sem rede |
-| Modo **API real** | Cadastro, login com sessão segura (cookie httpOnly com rotação, logout no servidor, bloqueio após 5 tentativas), busca paginada com filtros no servidor, solicitação, aceite/recusa, cancelamento, reagendamento, desfecho, disponibilidade, notificações (sino) e mensagens |
-| Backend NestJS + Prisma | JWT tipado, RBAC com verificação de dono, ciclo de consulta completo (8 status), formato único de erro |
-| Neon | Configurado. **Aplicar a migration `20261213180000`** (`npx prisma migrate deploy`) |
-| Prontuário | Psicólogo com vínculo lê e escreve; conteúdo cifrado (AES-256-GCM), registros imutáveis com adendos, acesso auditado. **Aplicar a migration `20261215120000`** e definir `MEDICAL_RECORD_KEY` em produção |
-| Vínculo terapêutico | Criado no aceite da consulta; psicólogo encerra pela tela do prontuário |
-| Segurança | Limite de requisições por IP (429), mais forte em login e cadastro |
-| CI | GitHub Actions: testes e build do back e do front a cada push/PR |
-| Auditoria de segurança (etapa 5) | Access token revogável na hora, troca de senha, exportação de dados (LGPD), auditoria imutável no banco, cabeçalhos e CSP. Relatório: [`docs/seguranca.md`](docs/seguranca.md). **Aplicar a migration `20261216120000`** |
+| Requisitos funcionais | 25 de 25 implementados no código. Os itens da revisão pós-banca entram no site publicado no próximo deploy, que é manual |
+| Paciente | Busca, solicitação, cancelamento, reagendamento, histórico, mensagens, notificações, "Minha conta", pedido de prontuário e exclusão da conta |
+| Psicólogo | Disponibilidade, solicitações, agenda, desfecho, prontuário cifrado, vínculo, painel com indicadores e histórico |
+| Clínica | Cadastro, convites, equipe, agenda consolidada e auditoria com CSV (sem acesso a prontuários) |
+| Conta | Recuperação de senha, aceite dos termos e lembretes. E-mails dependem de `RESEND_API_KEY` |
+| Pendências | Sessões de usabilidade com usuários, login acima de ~5 req/s por instância, disponibilidade não medida, restauração do banco não ensaiada |
 
-Diagnóstico, divergências com a documentação v2.0 e plano por etapas: [`docs/retomada-diagnostico-e-plano.md`](docs/retomada-diagnostico-e-plano.md) · andamento: [`docs/proximos-passos.md`](docs/proximos-passos.md).
+A migration `20261222120000_requisitos_finais` precisa estar aplicada (`npx prisma migrate deploy`; o build do Render faz isso).
 
 ## Publicação (Render + Neon)
 
@@ -66,7 +65,7 @@ npm install
 copy .env.example .env
 # Preencha DATABASE_URL (pooler) e DIRECT_URL (host direto) — Neon Console
 npm run prisma:generate
-npx prisma migrate deploy  # aplica as migrations pendentes (inclui 20261213180000)
+npx prisma migrate deploy  # aplica as migrations pendentes
 npm run prisma:seed        # horários sempre no futuro
 npm run dev
 ```
@@ -91,16 +90,20 @@ npm run dev
 | Psicóloga | `ana.costa@email.com` |
 | Psicólogo | `bruno.lima@email.com` |
 
-Rotas-chave para a banca: `/register` · `/patient/search` · `/patient/psychologist/:id` · `/patient/appointments` · `/patient/messages` · `/psychologist/requests` · `/psychologist/schedule` · `/psychologist/availability`.
+Rotas-chave para a banca: `/register` · `/patient/search` · `/patient/psychologist/:id` · `/patient/appointments` · `/patient/messages` · `/psychologist/requests` · `/psychologist/schedule` · `/psychologist/availability` · `/clinic/team`.
 
 ### Testes automatizados
 
 ```bash
 npm install          # raiz — dependências dos scripts de teste
-npm run test:all     # 298 testes (103 front + 195 back), sem banco
+npm run test:all     # 478 testes (155 front + 323 back), sem banco
 
-cd backend && npm run test:neon   # 53 verificações HTTP com banco real (backend rodando; ~35 s)
+cd backend && npm run test:neon    # 79 verificações HTTP com banco real (API rodando)
+npm run test:e2e                   # Playwright: jornadas e acessibilidade (API e site rodando)
+cd backend && npm run test:carga   # carga e concorrência; só em banco descartável
 ```
+
+O CI (`.github/workflows/ci.yml`) roda backend, frontend e o conjunto integração + navegador em cada pull request.
 
 ## Variáveis de ambiente
 

@@ -19,7 +19,7 @@ async function upsertPsychologist(
   tenantId: string,
   passwordHash: string,
   rotatePassword: boolean,
-  data: { name: string; email: string; crp: string; specialty: string; approach: string; bio: string }
+  data: { name: string; email: string; crp: string; specialty: string; approach: string; bio: string; sessionPriceCents: number; city: string; state: string; ageRange: string }
 ) {
   const user = await prisma.user.upsert({
     where: { tenantId_email: { tenantId, email: data.email } },
@@ -37,6 +37,10 @@ async function upsertPsychologist(
       specialty: data.specialty,
       approach: data.approach,
       bio: data.bio,
+      sessionPriceCents: data.sessionPriceCents,
+      city: data.city,
+      state: data.state,
+      ageRange: data.ageRange,
     },
   });
 }
@@ -80,6 +84,10 @@ async function main() {
     specialty: 'Ansiedade',
     approach: 'Terapia Cognitivo-Comportamental',
     bio: 'Atendimento focado em ansiedade e estresse.',
+    sessionPriceCents: 15000,
+    city: 'Anápolis',
+    state: 'GO',
+    ageRange: 'Adultos',
   });
 
   const bruno = await upsertPsychologist(tenant.id, passwordHash, demo.explicit, {
@@ -89,6 +97,10 @@ async function main() {
     specialty: 'Relacionamentos',
     approach: 'Psicanálise',
     bio: 'Atendimento a adultos com foco em relacionamentos e autoestima.',
+    sessionPriceCents: 18000,
+    city: 'Goiânia',
+    state: 'GO',
+    ageRange: 'Adultos e casais',
   });
 
   const patUser = await prisma.user.upsert({
@@ -108,6 +120,13 @@ async function main() {
     create: { tenantId: tenant.id, userId: patUser.id },
   });
 
+  // Administração da clínica demo (RF-023): convites, profissionais, agenda e auditoria.
+  await prisma.user.upsert({
+    where: { tenantId_email: { tenantId: tenant.id, email: 'gestao@email.com' } },
+    update: demo.explicit ? { passwordHash, failedLoginAttempts: 0, lockedUntil: null } : {},
+    create: { tenantId: tenant.id, name: 'Gestão Clínica Demo', email: 'gestao@email.com', passwordHash, role: 'ADMIN' },
+  });
+
   // Horários sempre no futuro em relação à data em que o seed roda (RNE-013: 2 h a 60 dias).
   await resetFreeSlots(tenant.id, ana.id, [
     { days: 2, time: '14:00', modality: 'ONLINE' },
@@ -125,7 +144,7 @@ async function main() {
   // A senha só aparece no log quando é a padrão de desenvolvimento.
   const senha = demo.explicit ? 'a definida em DEMO_PASSWORD' : demo.password;
   console.log(
-    `Logins demo (senha ${senha}): ana.costa@email.com e bruno.lima@email.com (psicólogos), camila.souza@email.com (paciente)`
+    `Logins demo (senha ${senha}): ana.costa@email.com e bruno.lima@email.com (psicólogos), camila.souza@email.com (paciente), gestao@email.com (clínica)`
   );
 }
 

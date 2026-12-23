@@ -25,6 +25,8 @@
 }
 
 .formArea {
+  /* deixa o cartão encolher em telas de 320 px */
+  min-width: 0;
   display: grid;
   place-items: center;
   padding: 40px;
@@ -42,9 +44,19 @@
 
 @media (max-width: 820px) {
   .wrap {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .side {
     display: none;
+  }
+}
+
+/* Telas de 320 px: menos margem para o formulário caber sem rolagem lateral. */
+@media (max-width: 400px) {
+  .formArea {
+    padding: 24px 12px;
+  }
+  .card {
+    padding: 24px 16px;
   }
 }

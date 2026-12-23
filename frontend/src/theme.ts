@@ -1,4 +1,4 @@
-import { createTheme, type MantineColorsTuple } from '@mantine/core';
+import { DEFAULT_THEME, createTheme, type MantineColorsTuple } from '@mantine/core';
 
 const psiGreen: MantineColorsTuple = [
   '#eef3ee',
@@ -8,7 +8,7 @@ const psiGreen: MantineColorsTuple = [
   '#719c76',
   '#5f8f66',
   '#54885c',
-  '#43744b',
+  '#3d6b45',
   '#396740',
   '#2c5934',
 ];
@@ -40,9 +40,17 @@ const psiTeal: MantineColorsTuple = [
   '#005155',
 ];
 
+/** Troca só o tom 7 (o usado em textos e botões) por um com contraste AA. */
+function withAccessibleShade(name: keyof typeof DEFAULT_THEME.colors, shade: string): MantineColorsTuple {
+  const colors = [...DEFAULT_THEME.colors[name]];
+  colors[7] = shade;
+  return colors as unknown as MantineColorsTuple;
+}
+
 export const theme = createTheme({
   primaryColor: 'psiGreen',
-  primaryShade: 5,
+  // Tom 7: texto branco sobre o verde passa de 4,5:1 (WCAG AA); o 5 dava 3,7:1.
+  primaryShade: 7,
   fontFamily:
     "'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif",
   headings: {
@@ -62,6 +70,27 @@ export const theme = createTheme({
     psiGreen,
     psiTeal,
     dark,
+    red: withAccessibleShade('red', '#c92a2a'),
+    orange: withAccessibleShade('orange', '#a33c06'),
+    yellow: withAccessibleShade('yellow', '#8a5a00'),
+    grape: withAccessibleShade('grape', '#862e9c'),
+  },
+  components: {
+    // A foto sempre aparece ao lado do nome: para o leitor de tela é decorativa.
+    Avatar: { defaultProps: { alt: '' } },
+    Notification: {
+      defaultProps: { closeButtonProps: { 'aria-label': 'Fechar aviso' } },
+      styles: { description: { color: 'var(--psi-text-2)' } },
+    },
+    Pagination: {
+      defaultProps: {
+        getControlProps: (control: 'first' | 'previous' | 'next' | 'last') => ({
+          'aria-label': { first: 'Primeira página', previous: 'Página anterior', next: 'Próxima página', last: 'Última página' }[control],
+        }),
+      },
+    },
+    // Tabela larga no celular rola também pelo teclado.
+    TableScrollContainer: { defaultProps: { type: 'native', tabIndex: 0, role: 'region', 'aria-label': 'Tabela' } },
   },
   white: '#ffffff',
   black: '#1f1f1f',

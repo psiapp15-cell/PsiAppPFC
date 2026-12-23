@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams, Link } from 'react-router-dom';
 import {
   Autocomplete,
   Button,
   Group,
+  NumberInput,
   PasswordInput,
   SegmentedControl,
+  Select,
   Stack,
   Text,
   TextInput,
@@ -18,6 +20,9 @@ import { AuthShell } from './AuthShell';
 import { useAuthStore } from '../stores/authStore';
 import { ApiError, errorMessage } from '../services/http';
 import { specialtyOptions } from '../mocks/data';
+import { TermsCheckbox } from '../components/common/TermsCheckbox';
+import { homeFor } from '../utils/home';
+import { UF_OPTIONS } from '../utils/uf';
 import { DemoModeAlert } from '../components/common/DemoModeNotice';
 import type { RegisterRequest, UserRole } from '../types';
 
@@ -37,6 +42,10 @@ export interface RegisterFormValues {
   specialty: string;
   approach: string;
   bio: string;
+  price: number | string;
+  city: string;
+  state: string;
+  acceptTerms: boolean;
 }
 
 const initialValues: RegisterFormValues = {
@@ -50,6 +59,10 @@ const initialValues: RegisterFormValues = {
   specialty: '',
   approach: '',
   bio: '',
+  price: '',
+  city: '',
+  state: '',
+  acceptTerms: false,
 };
 
 function isAdult(ymd: string, now = new Date()): boolean {
@@ -70,6 +83,7 @@ export function validateRegister(values: RegisterFormValues, role: UserRole): Pa
     errors.password = 'A senha deve conter letras e números.';
   }
   if (values.confirmPassword !== values.password) errors.confirmPassword = 'As senhas não conferem.';
+  if (!values.acceptTerms) errors.acceptTerms = 'É preciso aceitar para criar a conta.';
 
   if (role === 'patient') {
     if (!values.birthDate) errors.birthDate = 'Informe sua data de nascimento.';
@@ -88,6 +102,7 @@ export function toRegisterRequest(values: RegisterFormValues, role: UserRole): R
     name: values.name,
     email: values.email,
     password: values.password,
+    acceptTerms: values.acceptTerms,
   };
   return role === 'patient'
     ? { ...base, role: 'PATIENT', birthDate: values.birthDate, phone: values.phone }
@@ -98,13 +113,19 @@ export function toRegisterRequest(values: RegisterFormValues, role: UserRole): R
         specialty: values.specialty,
         approach: values.approach,
         bio: values.bio,
+        sessionPriceCents: values.price === '' ? undefined : Math.round(Number(values.price) * 100),
+        city: values.city,
+        state: values.state,
       };
 }
 
 export function Register() {
   const navigate = useNavigate();
   const signUp = useAuthStore((s) => s.signUp);
-  const [role, setRole] = useState<UserRole>('patient');
+  // Convite no fragmento (#convite=...): não vai ao servidor nem ao histórico de acessos.
+  const inviteToken = new URLSearchParams(useLocation().hash.slice(1)).get('convite') ?? undefined;
+  const clinicId = useSearchParams()[0].get('clinica') ?? undefined;
+  const [role, setRole] = useState<UserRole>(inviteToken ? 'psychologist' : 'patient');
   const [loading, setLoading] = useState(false);
 
   const form = useForm<RegisterFormValues>({
@@ -116,13 +137,16 @@ export function Register() {
   async function handleSubmit(values: RegisterFormValues) {
     setLoading(true);
     try {
-      const realRole = await signUp(toRegisterRequest(values, role));
+      const realRole = await signUp({
+        ...toRegisterRequest(values, role),
+        ...(inviteToken ? { inviteToken } : clinicId ? { tenantId: clinicId } : {}),
+      });
       notifications.show({
         color: 'psiGreen',
         title: 'Conta criada',
         message: 'Bem-vindo(a) ao PsiApp!',
       });
-      navigate(realRole === 'patient' ? '/patient/dashboard' : '/psychologist/dashboard');
+      navigate(homeFor(realRole));
     } catch (err) {
       if (err instanceof ApiError) {
         // 400 com erros por campo (Zod) e 409 de e-mail repetido voltam para o campo certo.
@@ -145,7 +169,10 @@ export function Register() {
       <form onSubmit={form.onSubmit(handleSubmit)} noValidate>
         <Stack gap="md">
           <DemoModeAlert />
-          <SegmentedControl
+          {inviteToken && (
+            <Text fz={14}>Você foi convidado(a) por uma clínica. Use o e-mail que recebeu o convite.</Text>
+          )}
+          {!inviteToken && <SegmentedControl
             fullWidth
             radius="xl"
             color="psiGreen"
@@ -158,7 +185,7 @@ export function Register() {
               { label: 'Sou Paciente', value: 'patient' },
               { label: 'Sou Psicólogo', value: 'psychologist' },
             ]}
-          />
+          />}
           <TextInput
             label="Nome completo"
             placeholder="Seu nome"
@@ -219,6 +246,20 @@ export function Register() {
                 radius="md"
                 {...form.getInputProps('approach')}
               />
+              <Group grow align="flex-start">
+                <TextInput label="Cidade" radius="md" maxLength={80} {...form.getInputProps('city')} />
+                <Select label="Estado" radius="md" data={UF_OPTIONS} searchable {...form.getInputProps('state')} />
+                <NumberInput
+                  label="Valor da sessão"
+                  prefix="R$ "
+                  decimalSeparator=","
+                  decimalScale={2}
+                  min={0}
+                  max={10000}
+                  radius="md"
+                  {...form.getInputProps('price')}
+                />
+              </Group>
               <Textarea
                 label="Sobre você"
                 placeholder="Conte como é o seu atendimento (até 1.000 caracteres)"
@@ -247,6 +288,7 @@ export function Register() {
             leftSection={<IconLock size={16} />}
             {...form.getInputProps('confirmPassword')}
           />
+          <TermsCheckbox {...form.getInputProps('acceptTerms', { type: 'checkbox' })} />
           <Button type="submit" color="psiGreen" radius="xl" size="md" fullWidth loading={loading}>
             Criar conta
           </Button>
@@ -258,6 +300,11 @@ export function Register() {
               Entrar
             </Text>
           </Group>
+          {!inviteToken && (
+            <Text component={Link} to="/register-clinic" fz={13} fw={600} c="var(--psi-green)" ta="center">
+              Cadastrar uma clínica
+            </Text>
+          )}
         </Stack>
       </form>
     </AuthShell>

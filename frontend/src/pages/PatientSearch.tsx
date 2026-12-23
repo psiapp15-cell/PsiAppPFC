@@ -1,7 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
-  Alert,
   Box,
   Button,
   Grid,
@@ -12,7 +11,9 @@ import {
   Skeleton,
   Stack,
   Text,
+  TextInput,
 } from '@mantine/core';
+import { useDebouncedValue } from '@mantine/hooks';
 import { IconFilterOff, IconMoodEmpty } from '@tabler/icons-react';
 import { PageSkeleton } from '../components/layout/PageSkeleton';
 import { EmptyState } from '../components/common/EmptyState';
@@ -27,6 +28,7 @@ import {
   weekdayOptions,
 } from '../mocks/data';
 import type { Modality, PsychologistFilters } from '../types';
+import { UF_OPTIONS } from '../utils/uf';
 import { palette } from '../theme';
 
 const MODALITIES: Modality[] = ['online', 'presencial', 'hibrido'];
@@ -37,14 +39,10 @@ const initialFilters: PsychologistFilters = {
   location: '',
   weekday: '',
   maxPrice: maxPriceCap,
+  city: '',
+  state: '',
 };
 
-/**
- * Localização e faixa de valor dependem do perfil profissional completo
- * (cidade, UF e valor da sessão), que chega na etapa 3. Em modo API esses dois
- * filtros ficam ocultos: o backend recusa parâmetros fora da lista (RF-010).
- */
-const SHOW_PROFILE_FILTERS = USE_MOCKS;
 
 export function PatientSearch() {
   const [params] = useSearchParams();
@@ -54,6 +52,13 @@ export function PatientSearch() {
     return MODALITIES.includes(m as Modality) ? { ...initialFilters, modality: m as Modality } : initialFilters;
   });
   const [page, setPage] = useState(1);
+  // Espera a digitação terminar antes de buscar pela cidade.
+  const [city, setCity] = useState('');
+  const [debouncedCity] = useDebouncedValue(city, 400);
+  useEffect(() => {
+    setFilters((f) => (f.city === debouncedCity ? f : { ...f, city: debouncedCity }));
+    setPage(1);
+  }, [debouncedCity]);
   const { data: result, isPending, isError, refetch } = usePsychologistSearch(filters, page);
   const data = result?.items ?? [];
   const total = result?.total ?? 0;
@@ -65,7 +70,9 @@ export function PatientSearch() {
       filters.modality !== 'all' ||
       filters.location !== '' ||
       filters.weekday !== '' ||
-      filters.maxPrice !== maxPriceCap,
+      filters.maxPrice !== maxPriceCap ||
+      Boolean(filters.city) ||
+      Boolean(filters.state),
     [filters]
   );
 
@@ -79,17 +86,14 @@ export function PatientSearch() {
 
   function clearFilters() {
     setFilters(initialFilters);
+    setCity('');
     setPage(1);
   }
 
   return (
     <PageSkeleton
       title="Encontrar psicólogos"
-      subtitle={
-        SHOW_PROFILE_FILTERS
-          ? 'Busque profissionais por especialidade, modalidade, disponibilidade, localização e faixa de valor.'
-          : 'Busque profissionais por especialidade, modalidade e dia com horário livre.'
-      }
+      subtitle="Busque profissionais por especialidade, modalidade, disponibilidade, localização e faixa de valor."
     >
       <Stack gap="xl">
         {/* Filtros permitidos — nenhum critério sensível/discriminatório. */}
@@ -134,7 +138,7 @@ export function PatientSearch() {
                 radius="md"
               />
             </Grid.Col>
-            {SHOW_PROFILE_FILTERS && (
+            {USE_MOCKS ? (
               <Grid.Col span={{ base: 12, sm: 6, md: 3 }}>
                 <Select
                   label="Localização"
@@ -146,16 +150,39 @@ export function PatientSearch() {
                   radius="md"
                 />
               </Grid.Col>
+            ) : (
+              <>
+                <Grid.Col span={{ base: 8, sm: 4, md: 3 }}>
+                  <TextInput
+                    label="Cidade"
+                    placeholder="Todas"
+                    radius="md"
+                    value={city}
+                    onChange={(e) => setCity(e.currentTarget.value)}
+                  />
+                </Grid.Col>
+                <Grid.Col span={{ base: 4, sm: 2, md: 2 }}>
+                  <Select
+                    label="Estado"
+                    placeholder="Todos"
+                    data={UF_OPTIONS}
+                    searchable
+                    clearable
+                    radius="md"
+                    value={filters.state || null}
+                    onChange={(v) => set('state', v ?? '')}
+                  />
+                </Grid.Col>
+              </>
             )}
-            {SHOW_PROFILE_FILTERS && (
-              <Grid.Col span={{ base: 12, md: 9 }}>
+              <Grid.Col span={{ base: 12, md: USE_MOCKS ? 9 : 7 }}>
                 <Text fz={13} fw={500} mb={6}>
-                  Faixa de valor — até R$ {filters.maxPrice}
+                  Faixa de valor
                 </Text>
                 <Select
                   aria-label="Faixa de valor"
                   data={['90', '130', '160', '190', String(maxPriceCap)].map(
-                    (v) => ({ value: v, label: `Até R$ ${v}` })
+                    (v) => ({ value: v, label: v === String(maxPriceCap) ? 'Qualquer valor' : `Até R$ ${v}` })
                   )}
                   value={String(filters.maxPrice)}
                   onChange={(v) => set('maxPrice', Number(v ?? maxPriceCap))}
@@ -163,8 +190,7 @@ export function PatientSearch() {
                   allowDeselect={false}
                 />
               </Grid.Col>
-            )}
-            <Grid.Col span={{ base: 12, md: 3 }}>
+            <Grid.Col span={{ base: 12, md: USE_MOCKS ? 3 : 2 }}>
               <Button
                 variant="default"
                 radius="md"
@@ -177,11 +203,6 @@ export function PatientSearch() {
               </Button>
             </Grid.Col>
           </Grid>
-          {!SHOW_PROFILE_FILTERS && (
-            <Alert color="gray" variant="light" radius="md" mt="md">
-              Filtros por localização e faixa de valor chegam com o perfil profissional completo.
-            </Alert>
-          )}
         </Box>
 
         {/* Resultados */}

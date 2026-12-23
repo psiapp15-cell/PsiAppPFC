@@ -26,6 +26,7 @@ interface AuthState {
 }
 
 function toFrontRole(role: AuthUser['role']): UserRole {
+  if (role === 'ADMIN') return 'clinic';
   return role === 'PATIENT' ? 'patient' : 'psychologist';
 }
 

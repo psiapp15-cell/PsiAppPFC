@@ -2,7 +2,7 @@
 
 :root {
   --psi-bg: #f7f3ed;
-  --psi-green: #5f7f62;
+  --psi-green: #4a6b4e;
   --psi-green-dark: #2f5d50;
   --psi-teal: #2f6f73;
   --psi-card: #ffffff;
@@ -14,6 +14,11 @@
   --psi-unread: #f4f8f3;
   --psi-banner-end: #f3efe6;
   --psi-shadow: rgba(47, 93, 80, 0.22);
+}
+
+/* Textos de apoio do Mantine (descrição de campo) com contraste AA. */
+:root[data-mantine-color-scheme] {
+  --mantine-color-dimmed: var(--psi-text-2);
 }
 
 [data-mantine-color-scheme='dark'] {

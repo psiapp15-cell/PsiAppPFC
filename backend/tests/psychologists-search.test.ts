@@ -44,13 +44,16 @@ describe('lista de permissões (RF-010)', () => {
       'weekday',
       'date',
       'period',
+      'city',
+      'state',
+      'maxPrice',
       'sort',
       'page',
       'pageSize',
     ]);
   });
 
-  it.each(['genero', 'gender', 'idade', 'religiao', 'raca', 'orientacao', 'location', 'maxPrice'])(
+  it.each(['genero', 'gender', 'idade', 'religiao', 'raca', 'orientacao', 'location', 'ageRange'])(
     'parâmetro "%s" → 400 FILTRO_NAO_PERMITIDO',
     async (param) => {
       await expect(searchPsychologists('t1', { [param]: 'x' }, NOW)).rejects.toMatchObject({
@@ -87,6 +90,7 @@ describe('busca (RF-006)', () => {
     await searchPsychologists('t1', { specialty: 'ansiedade', approach: 'tcc' }, NOW);
     expect(db.psychologistProfile.findMany.mock.calls[0][0].where).toEqual({
       tenantId: 't1',
+      active: true,
       specialty: { equals: 'ansiedade', mode: 'insensitive' },
       approach: { contains: 'tcc', mode: 'insensitive' },
     });

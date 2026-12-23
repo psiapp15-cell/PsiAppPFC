@@ -57,6 +57,15 @@ export const envSchema = z
     // Definida pelo Render no serviço (https://<nome>.onrender.com). Com front e
     // API no mesmo domínio, vira o CORS_ORIGIN padrão.
     RENDER_EXTERNAL_URL: z.string().url().optional(),
+    // E-mail transacional (RF-016, RF-023, RF-025). Sem chave, nada é enviado:
+    // em desenvolvimento a mensagem aparece no console.
+    RESEND_API_KEY: z.string().optional(),
+    MAIL_FROM: z.preprocess(
+      (v) => (v === '' ? undefined : v),
+      z.string().default('PsiApp <onboarding@resend.dev>')
+    ),
+    // Endereço do site usado nos links dos e-mails.
+    APP_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
     ENFORCE_HTTPS: z.preprocess(
       (v) => (v === '' || v === undefined ? undefined : String(v).toLowerCase() === 'true'),
       z.boolean().optional()

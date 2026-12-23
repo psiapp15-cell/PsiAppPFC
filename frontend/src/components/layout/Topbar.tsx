@@ -15,6 +15,7 @@ import {
   IconDownload,
   IconKey,
   IconLogout,
+  IconUserCircle,
 } from '@tabler/icons-react';
 import { useAuthStore } from '../../stores/authStore';
 import { palette } from '../../theme';
@@ -22,6 +23,7 @@ import classes from './Topbar.module.css';
 import { NotificationBell } from './NotificationBell';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { exportMyData } from '../../services/authService';
+import { downloadText } from '../../utils/download';
 import { errorMessage } from '../../services/http';
 import { ColorSchemeToggle } from '../common/ColorSchemeToggle';
 
@@ -41,23 +43,29 @@ const psychologistNav = [
   { label: 'Prontuário', to: '/psychologist/record' },
 ];
 
+const clinicNav = [
+  { label: 'Equipe', to: '/clinic/team' },
+  { label: 'Agenda', to: '/clinic/agenda' },
+  { label: 'Auditoria', to: '/clinic/audit' },
+];
+
+const NAV = { patient: patientNav, psychologist: psychologistNav, clinic: clinicNav };
+
 export function Topbar() {
   const { user, logout } = useAuthStore();
   const navigate = useNavigate();
-  const navItems = user?.role === 'psychologist' ? psychologistNav : patientNav;
+  const navItems = NAV[user?.role ?? 'patient'];
   const [passwordOpen, setPasswordOpen] = useState(false);
 
   // LGPD (direito de acesso): baixa a cópia dos próprios dados em JSON.
   async function downloadMyData() {
     try {
       const data = await exportMyData();
-      const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `psiapp-meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadText(
+        `psiapp-meus-dados-${new Date().toISOString().slice(0, 10)}.json`,
+        JSON.stringify(data, null, 2),
+        'application/json'
+      );
     } catch (err) {
       notifications.show({ color: 'red', title: 'Não foi possível exportar', message: errorMessage(err) });
     }
@@ -93,7 +101,7 @@ export function Topbar() {
 
       <Group gap={14} wrap="nowrap">
         <ColorSchemeToggle />
-        {user && <NotificationBell audience={user.role} />}
+        {user && user.role !== 'clinic' && <NotificationBell audience={user.role} />}
 
         <Menu position="bottom-end" radius="md" shadow="md" width={200}>
           <Menu.Target>
@@ -113,6 +121,12 @@ export function Topbar() {
             </UnstyledButton>
           </Menu.Target>
           <Menu.Dropdown>
+            <Menu.Item
+              leftSection={<IconUserCircle size={16} />}
+              onClick={() => navigate(`/${user?.role ?? 'patient'}/account`)}
+            >
+              Minha conta
+            </Menu.Item>
             <Menu.Item leftSection={<IconKey size={16} />} onClick={() => setPasswordOpen(true)}>
               Alterar senha
             </Menu.Item>

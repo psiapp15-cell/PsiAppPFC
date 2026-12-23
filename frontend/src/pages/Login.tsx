@@ -16,13 +16,13 @@ import { useAuthStore } from '../stores/authStore';
 import { USE_MOCKS } from '../config/runtime';
 import { currentPatient, currentPsychologist } from '../mocks/data';
 import { DemoModeAlert } from '../components/common/DemoModeNotice';
+import { homeFor } from '../utils/home';
 import { errorMessage } from '../services/http';
 import type { UserRole } from '../types';
 
-const home = (role: UserRole) =>
-  role === 'patient' ? '/patient/dashboard' : '/psychologist/dashboard';
+type DemoRole = Exclude<UserRole, 'clinic'>;
 
-const DEMO_EMAIL: Record<UserRole, string> = {
+const DEMO_EMAIL: Record<DemoRole, string> = {
   patient: currentPatient.email,
   psychologist: currentPsychologist.email,
 };
@@ -32,7 +32,7 @@ const DEMO_EMAIL: Record<UserRole, string> = {
  * ana → psicóloga). Outro e-mail qualquer usa o perfil escolhido no seletor.
  * Antes o seletor sempre vencia: "camila" + "Sou Psicólogo" entrava como a Dra. Ana.
  */
-export function mockRoleFor(email: string, selected: UserRole): UserRole {
+export function mockRoleFor(email: string, selected: DemoRole): DemoRole {
   const normalized = email.trim().toLowerCase();
   if (normalized === DEMO_EMAIL.patient) return 'patient';
   if (normalized === DEMO_EMAIL.psychologist) return 'psychologist';
@@ -43,13 +43,13 @@ export function Login() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const signIn = useAuthStore((s) => s.signIn);
-  const [role, setRole] = useState<UserRole>('patient');
+  const [role, setRole] = useState<DemoRole>('patient');
   // Só o modo demonstração vem preenchido; com a API cada um digita a própria conta.
   const [email, setEmail] = useState(USE_MOCKS ? DEMO_EMAIL.patient : '');
   const [password, setPassword] = useState(USE_MOCKS ? '123456' : '');
   const [loading, setLoading] = useState(false);
 
-  function changeRole(next: UserRole) {
+  function changeRole(next: DemoRole) {
     setRole(next);
     // Mantém e-mail e perfil coerentes no modo demonstração.
     if (Object.values(DEMO_EMAIL).includes(email.trim().toLowerCase()) || !email) {
@@ -64,7 +64,7 @@ export function Login() {
     if (USE_MOCKS) {
       const mockRole = mockRoleFor(email, role);
       login(mockRole);
-      navigate(home(mockRole));
+      navigate(homeFor(mockRole));
       return;
     }
 
@@ -72,7 +72,7 @@ export function Login() {
     setLoading(true);
     try {
       const realRole = await signIn(email, password);
-      navigate(home(realRole));
+      navigate(homeFor(realRole));
     } catch (err) {
       notifications.show({
         color: 'red',
@@ -95,7 +95,7 @@ export function Login() {
               radius="xl"
               color="psiGreen"
               value={role}
-              onChange={(v) => changeRole(v as UserRole)}
+              onChange={(v) => changeRole(v as DemoRole)}
               data={[
                 { label: 'Sou Paciente', value: 'patient' },
                 { label: 'Sou Psicólogo', value: 'psychologist' },
@@ -118,12 +118,17 @@ export function Login() {
             value={password}
             onChange={(e) => setPassword(e.currentTarget.value)}
           />
+          {!USE_MOCKS && (
+            <Text component={Link} to="/forgot-password" fz={13} fw={600} c="var(--psi-green)" ta="right">
+              Esqueci minha senha
+            </Text>
+          )}
           <Button type="submit" color="psiGreen" radius="xl" size="md" fullWidth loading={loading}>
             Entrar
           </Button>
           {!USE_MOCKS && (
             <Text fz={12} c="var(--psi-text-2)" ta="center">
-              Paciente ou psicólogo: o perfil vem da sua conta.
+              Paciente, psicólogo ou clínica: o perfil vem da sua conta.
             </Text>
           )}
           <Group justify="center" gap={6}>

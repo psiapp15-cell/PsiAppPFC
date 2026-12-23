@@ -19,6 +19,11 @@ export interface ApiPsychologistProfile {
   specialty: string | null;
   approach: string | null;
   bio: string | null;
+  sessionPriceCents?: number | null;
+  city?: string | null;
+  state?: string | null;
+  ageRange?: string | null;
+  careNotes?: string | null;
   user: { id: string; name: string; email: string };
   availabilities?: ApiSlot[];
   nextSlot?: ApiSlot | null;
@@ -54,11 +59,12 @@ function mapSlots(slots: ApiSlot[] | undefined): AvailableSlot[] {
 /**
  * API → modelo das telas.
  *
- * Valor da sessão, avaliação e localização ainda não existem no backend
- * (perfil profissional completo, etapa 3). Em vez de inventar números, o mapper
- * usa 0 / texto neutro e as telas mostram "Valor a combinar" e "Novo na plataforma".
+ * Valor e localização são opcionais no perfil; sem eles as telas mostram
+ * "Valor a combinar" e "Local a confirmar". Avaliação não existe no backend: o
+ * mapper usa 0 e as telas mostram "Novo na plataforma".
  */
 export function mapApiPsychologist(profile: ApiPsychologistProfile): Psychologist {
+  const price = (profile.sessionPriceCents ?? 0) / 100;
   return {
     id: profile.id,
     name: profile.user.name,
@@ -68,12 +74,14 @@ export function mapApiPsychologist(profile: ApiPsychologistProfile): Psychologis
     rating: 0,
     reviews: 0,
     modality: inferModalityFromSlots(profile.availabilities),
-    location: 'Local a confirmar',
-    priceMin: 0,
-    priceMax: 0,
+    location: [profile.city, profile.state].filter(Boolean).join(' - ') || 'Local a confirmar',
+    priceMin: price,
+    priceMax: price,
     description: profile.bio ?? profile.approach ?? 'Perfil profissional.',
     availableSlots: mapSlots(profile.availabilities),
     avatar: '',
+    ageRange: profile.ageRange ?? undefined,
+    careNotes: profile.careNotes ?? undefined,
   };
 }
 

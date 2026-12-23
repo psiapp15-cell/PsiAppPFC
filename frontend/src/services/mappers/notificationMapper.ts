@@ -8,6 +8,8 @@ export type ApiNotificationType =
   | 'APPOINTMENT_EXPIRED'
   | 'APPOINTMENT_RESCHEDULED'
   | 'NEW_MESSAGE'
+  | 'APPOINTMENT_REMINDER'
+  | 'RECORD_ACCESS_REQUEST'
   | 'SYSTEM';
 
 /** Notificação como devolvida por GET /notifications/me. */
@@ -28,6 +30,8 @@ const KIND_BY_TYPE: Record<ApiNotificationType, NotificationKind> = {
   APPOINTMENT_EXPIRED: 'expire',
   APPOINTMENT_RESCHEDULED: 'reschedule',
   NEW_MESSAGE: 'message',
+  APPOINTMENT_REMINDER: 'confirm',
+  RECORD_ACCESS_REQUEST: 'record',
   SYSTEM: 'system',
 };
 

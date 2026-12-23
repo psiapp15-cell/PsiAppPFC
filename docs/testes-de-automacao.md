@@ -21,14 +21,18 @@ npm run test:all
 cd backend && npm run test:neon
 ```
 
-## Resultado atual (13/12/2026, retomada etapa 3, item 1)
+## Resultado atual (22/12/2026)
 
-| Camada | Testes | Arquivos |
-|--------|--------|----------|
-| Frontend | 103 | 15 |
-| Backend | 195 | 14 |
-| **Total** | **298** | 29 |
-| Integração (`npm run test:neon`, banco real) | 53 verificações (~35 s: espera a janela de 30 s da rotação) | 1 script |
+| Camada | Resultado |
+|--------|-----------|
+| Backend | 323 testes, 25 arquivos; linhas 87,0%, desvios 88,4% |
+| Frontend | 155 testes, 21 arquivos; linhas 64,7%, desvios 79,9% |
+| Integração (`npm run test:neon`, PostgreSQL real) | 79 verificações |
+| Navegador (`npm run test:e2e`) | 5 jornadas e 4 cenários de acessibilidade (25 telas). Com `E2E_ALL=1`, seis configurações: 39 execuções |
+| Carga (`npm run test:carga`) | p95 a 50 req/s: busca 4,3 ms, agendamento 8,1 ms. Login: 184 ms a 5 req/s; 7,8 s a 10 req/s |
+| Concorrência | 10 pacientes no mesmo horário, 50 rodadas: sempre uma única reserva |
+
+A carga foi medida com API e banco no mesmo computador (Ryzen 7 9700X), portanto não representa o Render.
 
 Todos passando sem banco real. No backend o Prisma é mockado para **todos** os testes em `tests/setup.ts` (helper em `tests/helpers/prisma-mock.ts`). No frontend, os testes de modo API simulam o `fetch` (nenhuma chamada de rede).
 
@@ -71,7 +75,7 @@ Histórico: etapa 1 (30/11/2026) terminou com 121 testes (23 front + 98 back) e 
 | `rbac-http.test.ts` | 403 por papel em 13 rotas, tenants protegidos, cadastro ADMIN via HTTP, login 200, P2002 → 409 |
 | `security.test.ts` | Rotas protegidas retornam 401 sem token |
 
-**Integração (`scripts/test-neon-integration.mjs`, 53 verificações):** saúde, login, formato de erro, sessão segura (cookie `HttpOnly`/`SameSite=Strict`, refresh sem cookie, rotação, 409 da outra aba, reuso depois de 30 s → família revogada, logout, CORS com credenciais), cadastro (tenant público, bloqueio após 5 senhas erradas só no paciente criado no teste, e-mail repetido, psicólogo sem CRP), busca (envelope, filtro sensível, filtros permitidos), `/scheduling/me` e criar/editar/remover horário, ciclo da consulta, notificações (marcar lida, de outro usuário), mensagens (contatos, envio, caixa de entrada, enviadas, notificação), reagendamento (pedido, duplicado, aceite → REAGENDADA, horário original livre) e limpeza.
+**Integração (`scripts/test-neon-integration.mjs`):** saúde, login, formato de erro, sessão segura (cookie `HttpOnly`/`SameSite=Strict`, refresh sem cookie, rotação, 409 da outra aba, reuso depois de 30 s → família revogada, logout, CORS com credenciais), cadastro (tenant público, bloqueio após 5 senhas erradas só no paciente criado no teste, e-mail repetido, psicólogo sem CRP), busca (envelope, filtro sensível, filtros permitidos), `/scheduling/me` e criar/editar/remover horário, ciclo da consulta, notificações (marcar lida, de outro usuário), mensagens (contatos, envio, caixa de entrada, enviadas, notificação), reagendamento (pedido, duplicado, aceite → REAGENDADA, horário original livre) e limpeza.
 
 Migrations `20261130120000` e `20261213120000` validadas aplicando o SQL em PostgreSQL 16 (também em transação única). Na retomada da etapa 2, a API foi executada contra esse banco local e o `test:neon` passou 42/42.
 
@@ -79,8 +83,8 @@ Etapa 3 (13/12/2026): as 4 migrations aplicadas em sequência num PostgreSQL 16 
 
 ## O que falta
 
-- Rodar `npm run test:neon` no Neon depois de aplicar a migration `20261213180000` (esperado 53/53).
-- E2E Playwright versionado no repositório (fluxo login → agendar → aceitar → reagendar → mensagens), etapa 5.
-- CI no GitHub Actions.
+- Sessões de usabilidade (SUS) com usuários.
+- Primeira execução do trabalho "Integração, E2E e acessibilidade" no GitHub, que ocorre no próximo pull request.
+- Medição de desempenho no ambiente publicado.
 
 Relatório anterior (31/05/2026): [`RELATORIO_TESTES.txt`](RELATORIO_TESTES.txt).
